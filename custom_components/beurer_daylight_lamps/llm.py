@@ -1,4 +1,4 @@
-"""LLM tools for Assist and other conversation agents (HA 2026.9+).
+"""LLM tools for Assist and other conversation agents (HA 2026.10+).
 
 Lets a conversation agent start a sunrise or sunset, stop a running
 simulation and read the daily light therapy status. Only lamps whose light
@@ -16,7 +16,14 @@ from homeassistant.const import ATTR_ENTITY_ID, Platform
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import format_mac
-from homeassistant.helpers.llm import LLM_API_ASSIST, LLMContext, Tool, ToolInput
+from homeassistant.helpers.llm import (
+    LLM_API_ASSIST,
+    LLMContext,
+    Tool,
+    ToolAnnotations,
+    ToolInput,
+    ToolResult,
+)
 
 from .const import DOMAIN
 
@@ -68,17 +75,27 @@ def _select_lamps(
     ]
 
 
-def _no_lamp_result(lamp: str | None) -> JsonObjectType:
+def _no_lamp_result(lamp: str | None) -> ToolResult:
     """Return the error result when no lamp matches."""
     if lamp:
-        return {"success": False, "error": f"No exposed Beurer lamp matches '{lamp}'"}
-    return {"success": False, "error": "No Beurer lamp is exposed to the assistant"}
+        message = f"No exposed Beurer lamp matches '{lamp}'"
+    else:
+        message = "No Beurer lamp is exposed to the assistant"
+    return ToolResult(data={"success": False, "error": message}, error=True)
+
+
+# The tools only act on the user's own lamps inside Home Assistant.
+_CONTROL_ANNOTATIONS = ToolAnnotations(destructive=False, open_world=False)
+_READ_ANNOTATIONS = ToolAnnotations(
+    read_only=True, destructive=False, idempotent=True, open_world=False
+)
 
 
 class _LampServiceTool(Tool):
     """Base for tools that call one of the integration's services."""
 
     integration = DOMAIN
+    annotations = _CONTROL_ANNOTATIONS
     service: str
 
     async def _call(
@@ -87,7 +104,7 @@ class _LampServiceTool(Tool):
         llm_context: LLMContext,
         args: dict[str, Any],
         service_data: dict[str, Any],
-    ) -> JsonObjectType:
+    ) -> ToolResult:
         """Call the service on the selected lamps."""
         lamp = args.get(ATTR_LAMP)
         lamps = _select_lamps(hass, llm_context, lamp)
@@ -101,16 +118,19 @@ class _LampServiceTool(Tool):
             target={ATTR_ENTITY_ID: [entity_id for _, entity_id in lamps]},
             context=llm_context.context,
         )
-        return {
-            "success": True,
-            "lamps": [_lamp_name(hass, entry, eid) for entry, eid in lamps],
-        }
+        return ToolResult(
+            data={
+                "success": True,
+                "lamps": [_lamp_name(hass, entry, eid) for entry, eid in lamps],
+            }
+        )
 
 
 class StartSunriseTool(_LampServiceTool):
     """Start a sunrise simulation."""
 
     name = f"{TOOL_PREFIX}start_sunrise"
+    title = "Start sunrise"
     description = (
         "Start a sunrise simulation on a Beurer daylight lamp: the light slowly "
         "brightens from warm to daylight. Omit 'lamp' to use all lamps."
@@ -131,7 +151,7 @@ class StartSunriseTool(_LampServiceTool):
     @override
     async def async_call(
         self, hass: HomeAssistant, tool_input: ToolInput, llm_context: LLMContext
-    ) -> JsonObjectType:
+    ) -> ToolResult:
         """Start the sunrise."""
         args = tool_input.tool_args
         return await self._call(
@@ -149,6 +169,7 @@ class StartSunsetTool(_LampServiceTool):
     """Start a sunset simulation."""
 
     name = f"{TOOL_PREFIX}start_sunset"
+    title = "Start sunset"
     description = (
         "Start a sunset simulation on a Beurer daylight lamp: the light slowly "
         "dims and gets warmer. Omit 'lamp' to use all lamps."
@@ -169,7 +190,7 @@ class StartSunsetTool(_LampServiceTool):
     @override
     async def async_call(
         self, hass: HomeAssistant, tool_input: ToolInput, llm_context: LLMContext
-    ) -> JsonObjectType:
+    ) -> ToolResult:
         """Start the sunset."""
         args = tool_input.tool_args
         return await self._call(
@@ -187,6 +208,7 @@ class StopSimulationTool(_LampServiceTool):
     """Stop a running sunrise or sunset."""
 
     name = f"{TOOL_PREFIX}stop_simulation"
+    title = "Stop sunrise or sunset"
     description = (
         "Stop a running sunrise or sunset simulation on a Beurer daylight lamp. "
         "Omit 'lamp' to stop it on all lamps."
@@ -197,7 +219,7 @@ class StopSimulationTool(_LampServiceTool):
     @override
     async def async_call(
         self, hass: HomeAssistant, tool_input: ToolInput, llm_context: LLMContext
-    ) -> JsonObjectType:
+    ) -> ToolResult:
         """Stop the simulation."""
         return await self._call(hass, llm_context, tool_input.tool_args, {})
 
@@ -206,6 +228,8 @@ class GetTherapyStatusTool(Tool):
     """Read the daily light therapy status."""
 
     integration = DOMAIN
+    annotations = _READ_ANNOTATIONS
+    title = "Get light therapy status"
     name = f"{TOOL_PREFIX}get_therapy_status"
     description = (
         "Get today's light therapy status of Beurer daylight lamps: minutes of "
@@ -217,7 +241,7 @@ class GetTherapyStatusTool(Tool):
     @override
     async def async_call(
         self, hass: HomeAssistant, tool_input: ToolInput, llm_context: LLMContext
-    ) -> JsonObjectType:
+    ) -> ToolResult:
         """Return the therapy status."""
         lamp = tool_input.tool_args.get(ATTR_LAMP)
         lamps = _select_lamps(hass, llm_context, lamp)
@@ -238,7 +262,7 @@ class GetTherapyStatusTool(Tool):
                     "simulation_running": instance.sunrise_simulation.is_running,
                 }
             )
-        return {"success": True, "lamps": result}  # type: ignore[dict-item]
+        return ToolResult(data={"success": True, "lamps": result})  # type: ignore[dict-item]
 
 
 @callback

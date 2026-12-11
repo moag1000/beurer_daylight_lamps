@@ -332,7 +332,8 @@ async def test_llm_start_sunrise_calls_service(hass) -> None:
             ToolInput(tool_name=tool.name, tool_args=args),
             _llm_context(),
         )
-        assert result == {"success": True, "lamps": ["Bedroom"]}
+        assert result.error is False
+        assert result.data == {"success": True, "lamps": ["Bedroom"]}
         assert calls[0].data == {
             "duration": 20,
             "profile": "natural",
@@ -344,7 +345,8 @@ async def test_llm_start_sunrise_calls_service(hass) -> None:
             ToolInput(tool_name=tool.name, tool_args={"lamp": "kitchen"}),
             _llm_context(),
         )
-        assert result["success"] is False
+        assert result.error is True
+        assert result.data["success"] is False
         assert len(calls) == 1
     finally:
         patch.stopall()
@@ -390,7 +392,7 @@ async def test_llm_therapy_status(hass) -> None:
         )
     finally:
         patch.stopall()
-    assert result == {
+    assert result.data == {
         "success": True,
         "lamps": [
             {
@@ -415,4 +417,5 @@ async def test_llm_no_lamp_exposed(hass) -> None:
         )
     finally:
         patch.stopall()
-    assert result["success"] is False
+    assert result.error is True
+    assert result.data["success"] is False

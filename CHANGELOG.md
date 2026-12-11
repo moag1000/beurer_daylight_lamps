@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Breaking
+
+- **Minimum Home Assistant 2026.10.0**: the Assist tools now use HA's `ToolResult`, which exists since 2026.10. On HA 2026.9, stay on v1.40.0.
+
+### Fixed
+
+- **Deprecation warning on every Assist tool call** (HA 2026.10+): the sunrise, sunset, stop and therapy status tools return a `ToolResult` (the old dict return stops working in HA 2027.11). They also declare a title and annotations, so assistants know the status tool only reads and none of the tools reach outside Home Assistant.
+
 ## [1.40.0] - 2026-11-24
 
 Thanks to @n-st for reporting #18 and to @rickkdotnet for reporting #17 with a precise analysis of the cause.

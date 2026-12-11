@@ -36,7 +36,7 @@ Home-Assistant-Integration für Beurer Tageslichtlampen und Wake-up-Lights über
 
 | Komponente | Mindestversion | Hinweis |
 |---|---|---|
-| Home Assistant Core | **2026.9.0** | Wer noch nicht aktualisieren kann: v1.37.0 (HA 2025.12 – 2026.8) |
+| Home Assistant Core | **2026.10.0** | Wer noch nicht aktualisieren kann: v1.40.0 (HA 2026.9), v1.37.0 (HA 2025.12 – 2026.8) |
 | Bluetooth | HA-Bluetooth-Integration | Eingebauter Adapter, ESPHome- oder Shelly-Bluetooth-Proxy |
 
 ## Installation
