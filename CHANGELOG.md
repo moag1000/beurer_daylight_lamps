@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **Actions are entity actions of the light platform**: Home Assistant now resolves the target (lamp, device, area, label) and calls each lamp, as for its own actions. An unavailable lamp (not seen by any Bluetooth adapter) is skipped with a warning in the log, like `light.turn_on` does, instead of failing with a connection error. *Set therapy user* errors are translated.
+- **`send_raw_command` is admin-only**: it sends arbitrary bytes to the lamp, so only Home Assistant administrators may call it (automations and scripts keep working). All other actions stay available to every user.
 
 ## [1.40.0] - 2026-11-24
 

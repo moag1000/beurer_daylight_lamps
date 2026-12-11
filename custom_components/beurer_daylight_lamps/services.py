@@ -232,7 +232,6 @@ def async_setup_services(hass: HomeAssistant) -> None:
     """Register the integration's actions."""
     actions: tuple[tuple[str, VolDictType, Callable[..., Awaitable[None]]], ...] = (
         (SERVICE_APPLY_PRESET, PRESET_FIELDS, _async_apply_preset),
-        (SERVICE_SEND_RAW, RAW_FIELDS, _async_send_raw_command),
         (SERVICE_SET_TIMER, TIMER_FIELDS, _async_set_timer),
         (SERVICE_START_SUNRISE, SUNRISE_FIELDS, _async_start_sunrise),
         (SERVICE_START_SUNSET, SUNSET_FIELDS, _async_start_sunset),
@@ -249,6 +248,16 @@ def async_setup_services(hass: HomeAssistant) -> None:
             schema=fields,
             func=func,
         )
+    # Arbitrary bytes can change any lamp setting: only for administrators
+    service.async_register_platform_entity_service(
+        hass,
+        DOMAIN,
+        SERVICE_SEND_RAW,
+        admin_only=True,
+        entity_domain=Platform.LIGHT,
+        schema=RAW_FIELDS,
+        func=_async_send_raw_command,
+    )
 
     async def _async_set_therapy_user(call: ServiceCall) -> None:
         """Select the therapy user on the lamp of the given light entity."""

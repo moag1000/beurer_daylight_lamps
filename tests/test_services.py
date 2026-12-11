@@ -11,11 +11,17 @@ from __future__ import annotations
 from unittest.mock import AsyncMock, patch
 
 import pytest
-from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.auth.const import GROUP_ID_USER
+from homeassistant.core import Context, HomeAssistant
+from homeassistant.exceptions import (
+    HomeAssistantError,
+    ServiceValidationError,
+    Unauthorized,
+)
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import format_mac
+from pytest_homeassistant_custom_component.common import MockUser
 
 from custom_components.beurer_daylight_lamps.const import DOMAIN
 from custom_components.beurer_daylight_lamps.exceptions import BeurerWriteError
@@ -25,6 +31,12 @@ MAC = "AA:BB:CC:DD:EE:01"
 MAC_2 = "AA:BB:CC:DD:EE:02"
 LIGHT = "light.tl100"
 LIGHT_2 = "light.tl100_2"
+
+
+async def _regular_user(hass: HomeAssistant) -> MockUser:
+    """Return a user who may control all entities but is no administrator."""
+    users_group = await hass.auth.async_get_group(GROUP_ID_USER)
+    return MockUser(groups=[users_group]).add_to_hass(hass)
 
 
 def _lamp(entry):
@@ -193,6 +205,41 @@ async def test_raw_command_invalid_hex(hass: HomeAssistant, setup_lamp) -> None:
         )
     assert err.value.translation_key == "invalid_hex_command"
     send.assert_not_awaited()
+
+
+async def test_raw_command_needs_admin(hass: HomeAssistant, setup_lamp) -> None:
+    """A non-admin user cannot send raw bytes; nothing reaches the lamp."""
+    lamp = _lamp(await setup_lamp(MAC))
+    user = await _regular_user(hass)
+    with (
+        patch.object(lamp, "send_command", AsyncMock()) as send,
+        pytest.raises(Unauthorized),
+    ):
+        await hass.services.async_call(
+            DOMAIN,
+            "send_raw_command",
+            {"command": "33 01 1E"},
+            target={"entity_id": LIGHT},
+            blocking=True,
+            context=Context(user_id=user.id),
+        )
+    send.assert_not_awaited()
+
+
+async def test_regular_user_controls_lamp(hass: HomeAssistant, setup_lamp) -> None:
+    """The other lamp actions stay available to regular users."""
+    lamp = _lamp(await setup_lamp(MAC))
+    user = await _regular_user(hass)
+    with patch.object(lamp, "set_timer", AsyncMock()) as set_timer:
+        await hass.services.async_call(
+            DOMAIN,
+            "set_timer",
+            {"minutes": 5},
+            target={"entity_id": LIGHT},
+            blocking=True,
+            context=Context(user_id=user.id),
+        )
+    set_timer.assert_awaited_once_with(5)
 
 
 async def test_set_alarm_on_wake_up_light(hass: HomeAssistant, setup_lamp) -> None:
