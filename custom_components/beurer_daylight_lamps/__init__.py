@@ -53,41 +53,6 @@ PLATFORMS: list[Platform] = [
 HUB_PLATFORMS: list[Platform] = [Platform.SENSOR]
 
 
-def _get_ble_device_and_rssi(
-    hass: HomeAssistant, mac_address: str
-) -> tuple[Any | None, int | None]:
-    """Get BLE device and RSSI for a MAC address.
-
-    Tries both connectable and non-connectable device lookups to handle
-    devices that alternate between advertisement types.
-
-    Args:
-        hass: Home Assistant instance
-        mac_address: MAC address to look up
-
-    Returns:
-        Tuple of (BLEDevice or None, RSSI or None)
-    """
-    # Try connectable first, then non-connectable
-    ble_device: BLEDevice | None = bluetooth.async_ble_device_from_address(
-        hass, mac_address
-    )
-    if not ble_device:
-        ble_device = bluetooth.async_ble_device_from_address(
-            hass, mac_address, connectable=False
-        )
-
-    # Get RSSI from service info
-    service_info = bluetooth.async_last_service_info(hass, mac_address)
-    if not service_info:
-        service_info = bluetooth.async_last_service_info(
-            hass, mac_address, connectable=False
-        )
-    rssi = service_info.rssi if service_info else None
-
-    return ble_device, rssi
-
-
 def _get_or_create_ble_device(
     hass: HomeAssistant, mac_address: str, device_name: str
 ) -> tuple[Any, int | None, bool]:
@@ -96,7 +61,11 @@ def _get_or_create_ble_device(
     Returns:
         Tuple of (BLEDevice, RSSI or None, device_initially_available)
     """
-    ble_device, rssi = _get_ble_device_and_rssi(hass, mac_address)
+    # Only a connectable scanner (local adapter, active proxy) can reach the
+    # lamp; a passive-only scanner such as a Shelly cannot connect.
+    ble_device = bluetooth.async_ble_device_from_address(hass, mac_address)
+    service_info = bluetooth.async_last_service_info(hass, mac_address)
+    rssi = service_info.rssi if service_info else None
     device_initially_available = ble_device is not None
 
     if ble_device is None:
@@ -187,9 +156,7 @@ def _register_bluetooth_callbacks(
         if service_info.rssi:
             instance.update_rssi(service_info.rssi)
 
-        new_device, _ = _get_ble_device_and_rssi(hass, mac_address)
-        if new_device:
-            instance.update_ble_device(new_device)
+        instance.update_ble_device(service_info.device)
 
         instance.mark_seen()
 

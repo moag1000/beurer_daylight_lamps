@@ -51,12 +51,13 @@ class TestSetupHelpers:
         with (
             patch(f"{PKG}.bluetooth.async_register_callback") as reg,
             patch(f"{PKG}.bluetooth.async_track_unavailable") as track,
-            patch(f"{PKG}._get_ble_device_and_rssi", return_value=(new_device, -55)),
         ):
             integ._register_bluetooth_callbacks(hass, entry, inst, "AA:BB")
             discovered = reg.call_args.args[1]
             unavailable = track.call_args.args[1]
-            info = MagicMock(rssi=-55, address="AA:BB", source="hci0")
+            info = MagicMock(
+                rssi=-55, address="AA:BB", source="hci0", device=new_device
+            )
             discovered(info, MagicMock())
             inst.update_rssi.assert_called_once_with(-55)
             inst.update_ble_device.assert_called_once_with(new_device)

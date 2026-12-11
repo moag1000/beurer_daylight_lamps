@@ -30,14 +30,14 @@ Home-Assistant-Integration für Beurer Tageslichtlampen und Wake-up-Lights über
 - ⏰ WL75/WL90: Radio, Lautstärke, Wecker an/aus und Weckzeiten direkt im Dashboard
 - 🔔 Lampen-Ereignisse (Timer abgelaufen, Sonnenaufgang beendet, …) als Event-Entität
 - 🤖 Eigene Trigger und Bedingungen im Automations-Editor, Sprachsteuerung über Assist
-- 📡 Bluetooth-Erkennung, ESPHome- und Shelly-Bluetooth-Proxys mit automatischem Adapterwechsel
+- 📡 Bluetooth-Erkennung, ESPHome-Bluetooth-Proxys; Home Assistant wählt den besten Verbindungsweg
 
 ## Voraussetzungen
 
 | Komponente | Mindestversion | Hinweis |
 |---|---|---|
 | Home Assistant Core | **2026.10.0** | Wer noch nicht aktualisieren kann: v1.40.0 (HA 2026.9), v1.37.0 (HA 2025.12 – 2026.8) |
-| Bluetooth | HA-Bluetooth-Integration | Eingebauter Adapter, ESPHome- oder Shelly-Bluetooth-Proxy |
+| Bluetooth | HA-Bluetooth-Integration | Eingebauter Adapter oder ESPHome-Bluetooth-Proxy (aktive Verbindungen). Shelly-Proxys scannen nur passiv und können sich nicht mit der Lampe verbinden. |
 
 ## Installation
 

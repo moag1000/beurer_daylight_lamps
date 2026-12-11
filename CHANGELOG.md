@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Actions are entity actions of the light platform**: Home Assistant now resolves the target (lamp, device, area, label) and calls each lamp, as for its own actions. An unavailable lamp (not seen by any Bluetooth adapter) is skipped with a warning in the log, like `light.turn_on` does, instead of failing with a connection error. *Set therapy user* errors are translated.
 - **`send_raw_command` is admin-only**: it sends arbitrary bytes to the lamp, so only Home Assistant administrators may call it (automations and scripts keep working). All other actions stay available to every user.
+- **Connection path chosen by Home Assistant only**: the integration's own adapter selection (Shelly detection by name, adapter cooldowns, fallback to non-connectable devices) is removed. It had no effect: Home Assistant's Bluetooth client picks the adapter or proxy itself (signal, free slots, recent failures) and only uses the lamp's address. Logs no longer name an adapter that was not used. The README no longer lists Shelly proxies as supported: they only scan passively and cannot connect.
 
 ## [1.40.0] - 2026-11-24
 

@@ -218,7 +218,6 @@ FREQUENT_RECONNECT_THRESHOLD: Final = 6  # Reconnects within the window ...
 FREQUENT_RECONNECT_WINDOW: Final = 3600.0  # ... of this many seconds
 
 # Adapter failure tracking
-ADAPTER_FAILURE_COOLDOWN: Final = 300.0  # Cooldown for failed adapters (seconds)
 
 # Adaptive polling intervals
 # Poll more frequently when light is on for responsive updates

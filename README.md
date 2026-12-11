@@ -47,7 +47,7 @@ I heavily used claude as I did in other projects but focused on keeping it tight
 
 ### Connectivity
 - 📡 Bluetooth auto-discovery
-- 🔄 ESPHome/Shelly Bluetooth Proxy support
+- 🔄 ESPHome Bluetooth Proxy support
 - 📶 Automatic adapter switching to best signal
 - 🔗 Connection status monitoring
 
@@ -234,7 +234,7 @@ target:
 |---|---|---|
 | Home Assistant Core | **2026.10.0** | Assist tools use HA's `ToolResult` (since 2026.10). On HA 2026.9 stay on v1.40.0, on HA 2025.12 – 2026.8 on v1.37.0. |
 | Python | **3.14** | HA Core 2026.3+ requires Python 3.14. |
-| Bluetooth | HA Bluetooth integration | Built-in BLE adapter, ESPHome BT proxy, or Shelly BT proxy. |
+| Bluetooth | HA Bluetooth integration | Built-in BLE adapter or ESPHome BT proxy (active connections). Shelly BT proxies only scan passively and cannot connect to the lamp. |
 
 > **Upgrading?** Make sure your Home Assistant Core is on **2026.10.0 or newer** before installing this version. HACS will hide the update on older HA installs. Users on HA 2026.9 can continue to use v1.40.0, on HA 2025.12 – 2026.8 v1.37.0, on HA ≤ 2025.11 v1.33.0.
 
@@ -298,11 +298,9 @@ Therapy minutes (last 7 days) and the daily goal are stored per lamp and survive
 
 ## Bluetooth Proxy Support
 
-This integration fully supports ESPHome and Shelly Bluetooth Proxies:
+This integration works with ESPHome Bluetooth Proxies and local adapters. Home Assistant picks the connection path for every connect: the adapter or proxy with a good signal and a free connection slot, avoiding ones that failed recently. No configuration needed - just set up your proxies in Home Assistant.
 
-- Automatically uses the proxy with the best signal
-- Seamlessly switches between adapters as signal changes
-- No configuration needed - just set up your proxies in Home Assistant
+Shelly Bluetooth proxies only scan passively: they see the lamp but cannot connect to it.
 
 ### ESP32 Bluetooth Proxy Setup (Important!)
 

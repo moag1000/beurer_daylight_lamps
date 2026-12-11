@@ -74,7 +74,6 @@ if TYPE_CHECKING:
 
 from .const import (
     # Adapter failure constants
-    ADAPTER_FAILURE_COOLDOWN,
     CMD_ALARM_SYNC,
     CMD_BRIGHTNESS,
     CMD_COLOR,
@@ -386,7 +385,6 @@ class BeurerInstance:
         self._closing = False
         self._reconnect_backoff: float = RECONNECT_INITIAL_BACKOFF
         self._last_reconnect_attempt: float = 0.0
-        self._adapter_failures: dict[str, float] = {}
         self._watchdog_task: asyncio.Task[None] | None = None
         self._reconnect_count: int = 0
         self._command_success_count: int = 0
@@ -2664,222 +2662,19 @@ class BeurerInstance:
         self._last_seen = time.time()
         self._safe_create_task(self._trigger_update(), "beurer_settings_update")
 
-    def _is_gatt_capable_source(self, source: str) -> bool:
-        """Check if a Bluetooth source is capable of GATT connections.
+    def _fresh_ble_device(self) -> BLEDevice:
+        """Return the lamp's current BLEDevice from a connectable scanner.
 
-        Shelly devices with Bluetooth are only passive scanners and cannot
-        establish GATT connections. We need to filter them out.
-
-        GATT-capable sources:
-        - ESPHome Bluetooth Proxies (active: true)
-        - Local Bluetooth adapters (hci0, bcm43438, etc.)
-
-        Non-GATT sources (passive only):
-        - Shelly Plug S Gen3 (and other Shelly devices with BLE)
-        - Other passive-only scanners
-
-        Args:
-            source: The Bluetooth source identifier
-
-        Returns:
-            True if the source is likely capable of GATT connections
+        Home Assistant's Bluetooth client picks the connection path itself
+        (signal, free slots, recent failures), using only the address.
         """
-        source_lower = source.lower()
-
-        # Known non-GATT sources (Shelly devices are passive only)
-        non_gatt_patterns = [
-            "shelly",
-            "shellyplug",
-            "shellypm",
-            "shelly1",
-            "shelly2",
-        ]
-
-        for pattern in non_gatt_patterns:
-            if pattern in source_lower:
-                LOGGER.debug(
-                    "Source '%s' is not GATT-capable (passive scanner)", source
-                )
-                return False
-
-        # ESPHome proxies with "btproxy" in name are GATT-capable
-        if "btproxy" in source_lower or "proxy" in source_lower:
-            LOGGER.debug("Source '%s' is GATT-capable (BT Proxy)", source)
-            return True
-
-        # Local adapters are always GATT-capable
-        if (
-            source_lower.startswith("hci")
-            or "bcm" in source_lower
-            or "brcm" in source_lower
-        ):
-            LOGGER.debug("Source '%s' is GATT-capable (local adapter)", source)
-            return True
-
-        # Default: assume capable (might be a renamed proxy or other adapter)
-        LOGGER.debug("Source '%s' assumed GATT-capable (unknown type)", source)
-        return True
-
-    def _is_adapter_in_cooldown(self, source: str) -> bool:
-        """Check if an adapter is in failure cooldown.
-
-        Args:
-            source: The Bluetooth source identifier
-
-        Returns:
-            True if the adapter recently failed and should be skipped
-        """
-        fail_time = self._adapter_failures.get(source)
-        if fail_time is None:
-            return False
-
-        elapsed = time.time() - fail_time
-        if elapsed < ADAPTER_FAILURE_COOLDOWN:
-            LOGGER.debug(
-                "Adapter '%s' in cooldown (%.0fs remaining)",
-                source,
-                ADAPTER_FAILURE_COOLDOWN - elapsed,
-            )
-            return True
-
-        # Cooldown expired, remove from failures
-        del self._adapter_failures[source]
-        LOGGER.debug("Adapter '%s' cooldown expired, now available", source)
-        return False
-
-    def _mark_adapter_failed(self, source: str) -> None:
-        """Mark an adapter as failed, putting it in cooldown.
-
-        Args:
-            source: The Bluetooth source identifier that failed
-        """
-        self._adapter_failures[source] = time.time()
-        LOGGER.debug(
-            "Marked adapter '%s' as failed (cooldown: %.0fs)",
-            source,
-            ADAPTER_FAILURE_COOLDOWN,
-        )
-
-    def _clear_adapter_failure(self, source: str) -> None:
-        """Clear adapter failure status after successful connection.
-
-        Args:
-            source: The Bluetooth source identifier
-        """
-        if source in self._adapter_failures:
-            del self._adapter_failures[source]
-            LOGGER.debug("Cleared failure status for adapter '%s'", source)
-
-    def _get_gatt_capable_device(self) -> BLEDevice | None:
-        """Get a BLE device from a GATT-capable adapter.
-
-        This method filters out passive-only Bluetooth sources (like Shelly plugs)
-        and prefers GATT-capable adapters (ESPHome Proxies, local adapters).
-
-        Adapters that recently failed are put in a cooldown period and will be
-        skipped in favor of other available adapters.
-
-        Returns:
-            BLEDevice from a GATT-capable source, or None if not found
-        """
-        if not self._hass:
-            return self._ble_device
-
-        # Get all service infos for this device from all adapters
-        # We need to find one from a GATT-capable source
-        all_service_infos = bluetooth.async_scanner_devices_by_address(
-            self._hass, self._mac, connectable=True
-        )
-
-        gatt_capable_infos = []
-        cooldown_infos = []
-        non_gatt_infos = []
-
-        for scanner_device in all_service_infos:
-            source = scanner_device.scanner.source
-            if not self._is_gatt_capable_source(source):
-                non_gatt_infos.append((scanner_device, source))
-            elif self._is_adapter_in_cooldown(source):
-                cooldown_infos.append((scanner_device, source))
-            else:
-                gatt_capable_infos.append((scanner_device, source))
-
-        if gatt_capable_infos:
-            # Pick the one with best RSSI from available GATT-capable sources
-            best = max(
-                gatt_capable_infos, key=lambda x: x[0].advertisement.rssi or -100
-            )
-            LOGGER.info(
-                "Selected GATT-capable adapter '%s' for %s (RSSI: %s, skipped %d non-GATT, %d in cooldown)",
-                best[1],
-                self._mac,
-                best[0].advertisement.rssi,
-                len(non_gatt_infos),
-                len(cooldown_infos),
-            )
-            return best[0].ble_device
-
-        # If all GATT-capable adapters are in cooldown, use one anyway (best effort)
-        if cooldown_infos:
-            best = max(cooldown_infos, key=lambda x: x[0].advertisement.rssi or -100)
-            LOGGER.warning(
-                "All GATT-capable adapters in cooldown for %s, using '%s' anyway (RSSI: %s)",
-                self._mac,
-                best[1],
-                best[0].advertisement.rssi,
-            )
-            return best[0].ble_device
-
-        if non_gatt_infos:
-            LOGGER.warning(
-                "No GATT-capable adapters found for %s! "
-                "Only passive scanners available: %s. "
-                "Consider adding an ESPHome Bluetooth Proxy with 'active: true'.",
-                self._mac,
-                [src for _, src in non_gatt_infos],
-            )
-
-        # Fallback to HA's default selection
-        return bluetooth.async_ble_device_from_address(
-            self._hass, self._mac, connectable=True
-        )
-
-    def _select_best_adapter(self) -> None:
-        """Select the best GATT-capable adapter for the device."""
-        if not self._hass:
-            return
-
-        fresh_device = self._get_gatt_capable_device()
-        if fresh_device:
-            self._ble_device = fresh_device
-            service_info = bluetooth.async_last_service_info(
+        if self._hass is not None and (
+            device := bluetooth.async_ble_device_from_address(
                 self._hass, self._mac, connectable=True
             )
-            if service_info and service_info.rssi:
-                self.update_rssi(service_info.rssi)
-            LOGGER.info(
-                "Selected adapter for %s (name: %s, RSSI: %s dBm)",
-                self._mac,
-                getattr(fresh_device, "name", "unknown"),
-                service_info.rssi if service_info else "unknown",
-            )
-            return
-
-        # Try non-connectable as fallback
-        fresh_device = bluetooth.async_ble_device_from_address(
-            self._hass, self._mac, connectable=False
-        )
-        if fresh_device:
-            LOGGER.debug(
-                "Device %s only available as non-connectable, trying anyway",
-                self._mac,
-            )
-            self._ble_device = fresh_device
-        else:
-            LOGGER.debug(
-                "Device %s not found by HA, using cached reference",
-                self._mac,
-            )
+        ):
+            self._ble_device = device
+        return self._ble_device
 
     async def _setup_after_connect(self) -> bool:  # noqa: PLR0912, PLR0915
         """Set up characteristics, notifications, and initial state after GATT connect.
@@ -3012,7 +2807,7 @@ class BeurerInstance:
             finally:
                 self._in_connect = False
 
-    async def _connect(self) -> bool:  # noqa: PLR0912, PLR0915
+    async def _connect(self) -> bool:
         """Connect to the device using Home Assistant's Bluetooth stack.
 
         Preferentially selects GATT-capable adapters (ESPHome Proxies,
@@ -3032,30 +2827,13 @@ class BeurerInstance:
                 self._rssi or "unknown",
             )
             _connect_start = time.time()
-            self._select_best_adapter()
-
-            def get_fresh_device() -> BLEDevice:
-                """Get fresh device from HA on each retry."""
-                if self._hass:
-                    fresh = self._get_gatt_capable_device()
-                    if fresh:
-                        old_name = getattr(self._ble_device, "name", "?")
-                        new_name = getattr(fresh, "name", "?")
-                        if old_name != new_name:
-                            LOGGER.debug(
-                                "Switched adapter: %s -> %s", old_name, new_name
-                            )
-                        self._ble_device = fresh
-                        return fresh
-                return self._ble_device
-
             self._client = await establish_connection(
                 BleakClientWithServiceCache,
-                self._ble_device,
+                self._fresh_ble_device(),
                 self._mac,
                 disconnected_callback=self._on_disconnect,
                 max_attempts=5,
-                ble_device_callback=get_fresh_device,
+                ble_device_callback=self._fresh_ble_device,
             )
 
             LOGGER.info(
@@ -3067,14 +2845,6 @@ class BeurerInstance:
 
             if not await self._setup_after_connect():
                 return False
-
-            # Connection successful - clear adapter failure and track metrics
-            if self._hass:
-                service_info = bluetooth.async_last_service_info(
-                    self._hass, self._mac, connectable=True
-                )
-                if service_info:
-                    self._clear_adapter_failure(service_info.source)
 
             self._reconnect_backoff = RECONNECT_INITIAL_BACKOFF
             if self._connection_start_time is not None:
@@ -3122,14 +2892,6 @@ class BeurerInstance:
         else:
             self._clear_adapter_full_issue()
             return True
-
-        # Mark the adapter that failed so we try a different one next time
-        if self._hass:
-            service_info = bluetooth.async_last_service_info(
-                self._hass, self._mac, connectable=True
-            )
-            if service_info:
-                self._mark_adapter_failed(service_info.source)
 
         await self.disconnect()
         return False
