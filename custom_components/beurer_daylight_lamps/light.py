@@ -17,6 +17,7 @@ from homeassistant.components.light import (  # type: ignore[attr-defined]
     LightEntity,
     LightEntityFeature,
 )
+from homeassistant.core import callback
 from homeassistant.helpers.device_registry import (
     CONNECTION_BLUETOOTH,
     DeviceInfo,
@@ -141,6 +142,10 @@ class BeurerLight(
         self._fade_task: asyncio.Task[None] | None = None
         # Brightness before a fade-out, restored by the next plain turn_on
         self._brightness_before_fade_out: int | None = None
+
+    @callback
+    def async_entity_id_changed(self, old_entity_id: str) -> None:
+        """Change the entity ID in place: nothing here depends on it."""
 
     async def async_added_to_hass(self) -> None:
         """Run when entity about to be added to hass."""

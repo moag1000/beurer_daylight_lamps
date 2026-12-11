@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Deprecation warning on every Assist tool call** (HA 2026.10+): the sunrise, sunset, stop and therapy status tools return a `ToolResult` (the old dict return stops working in HA 2027.11). They also declare a title and annotations, so assistants know the status tool only reads and none of the tools reach outside Home Assistant.
 - **Sunrise, sunset and stop stopped at the first unreachable lamp**: with several lamps as target, the lamps after a failing one got nothing. All actions now run on every targeted lamp and then report the failure.
 - **Therapy Hub with several lamps** (HA 2026.8+): since devices belong to a single config entry, every lamp created its own *Beurer Therapy Hub* device, and the per-person sensors disappeared until the next restart when the first lamp was reloaded (e.g. after changing its options). The hub is now an entry of its own, created with the first lamp and removed with the last one. It owns the hub device and the per-person sensors. The extra hub devices are removed on update; the per-person sensors keep their entity ids and history. They now have translated names with the person's name and the *duration* device class.
+- **Deleting the lamp's device is refused**: the device page offered to delete the active lamp, which came back on the next reload without the user's device settings. Only devices the entry no longer uses (for example an old Therapy Hub device) can be deleted now.
 
 ### Changed
 
@@ -24,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Connection path chosen by Home Assistant only**: the integration's own adapter selection (Shelly detection by name, adapter cooldowns, fallback to non-connectable devices) is removed. It had no effect: Home Assistant's Bluetooth client picks the adapter or proxy itself (signal, free slots, recent failures) and only uses the lamp's address. Logs no longer name an adapter that was not used. The README no longer lists Shelly proxies as supported: they only scan passively and cannot connect.
 - **Connection problems explain the Bluetooth paths**: failed connections log, the diagnostics download shows and the *Bluetooth adapter at capacity* repair names which scanners see the lamp, whether they can connect, their free slots and recent failures (from Home Assistant's Bluetooth stack). An issue then shows at a glance whether only a Shelly sees the lamp or a proxy has no free slot.
 - **Adding a lamp finds rarely advertising lamps**: when no lamp is in Home Assistant's Bluetooth history, the setup asks all scanners for a short active scan before falling back to entering the MAC address. A lamp seen only by a passive scanner is now labelled *not connectable* instead of *via Proxy*.
+- The identify button uses Home Assistant's *identify* device class, and renaming an entity ID changes it in place from HA 2026.11 on (a running fade is no longer interrupted). Repair issues look up the lamp's name with the device-registry lookup that replaces the deprecated one.
 
 ### Removed
 

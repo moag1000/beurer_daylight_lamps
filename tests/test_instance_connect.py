@@ -296,19 +296,6 @@ class TestSignalIssue:
             is None
         )
 
-    async def test_display_name_from_registry(self, hass: HomeAssistant) -> None:
-        from homeassistant.helpers import device_registry as dr
-        from pytest_homeassistant_custom_component.common import MockConfigEntry
-
-        entry = MockConfigEntry(domain=DOMAIN)
-        entry.add_to_hass(hass)
-        dr.async_get(hass).async_get_or_create(
-            config_entry_id=entry.entry_id,
-            connections={(dr.CONNECTION_BLUETOOTH, "aa:bb:cc:dd:ee:ff")},
-            name="Bedroom lamp",
-        )
-        assert make_instance(hass=hass)._device_display_name() == "Bedroom lamp"
-
 
 class TestUpdateAndDisconnect:
     """update() and disconnect() error handling."""

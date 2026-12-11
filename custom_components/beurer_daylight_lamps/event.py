@@ -55,6 +55,10 @@ class BeurerLampEvent(EventEntity):
         self._device_name = device_name
         self._attr_unique_id = f"{format_mac(instance.mac)}_lamp_event"
 
+    @callback
+    def async_entity_id_changed(self, old_entity_id: str) -> None:
+        """Change the entity ID in place: nothing here depends on it."""
+
     async def async_added_to_hass(self) -> None:
         """Listen for lamp events."""
         await super().async_added_to_hass()

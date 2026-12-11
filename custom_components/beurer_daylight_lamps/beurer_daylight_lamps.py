@@ -2916,9 +2916,9 @@ class BeurerInstance:
 
     def _device_display_name(self) -> str:
         """Return the lamp's name from the device registry, else its MAC."""
-        if self._hass is not None:
-            device = dr.async_get(self._hass).async_get_device(
-                connections={(dr.CONNECTION_BLUETOOTH, format_mac(self._mac))}
+        if self._hass is not None and self._entry is not None:
+            device = dr.async_get(self._hass).async_get_device_by_identifier(
+                (DOMAIN, format_mac(self._mac)), self._entry.entry_id
             )
             if device is not None and (device.name_by_user or device.name):
                 return str(device.name_by_user or device.name)

@@ -339,20 +339,14 @@ async def async_remove_config_entry_device(
     config_entry: BeurerConfigEntry,
     device_entry: dr.DeviceEntry,
 ) -> bool:
-    """Remove a device from the config entry.
+    """Allow deleting only devices the entry no longer manages.
 
-    This allows users to manually remove stale devices from the device registry.
-    For single-device integrations like this one, the device is tied to the
-    config entry, so we allow removal which effectively orphans the device
-    until the config entry is also removed.
-
-    Returns True to allow device removal, False to prevent it.
+    The lamp itself (and the hub's own device) would be recreated on the next
+    reload, so deleting it would only drop the user's device settings. Stale
+    devices, e.g. a Therapy Hub device left under a lamp entry by an older
+    version, can be deleted.
     """
-    # For this integration, each config entry has exactly one device
-    # We allow removal - the user can re-add via reconfiguration if needed
-    LOGGER.info(
-        "Allowing removal of device %s from config entry %s",
-        device_entry.id,
-        config_entry.entry_id,
-    )
-    return True
+    if is_hub_entry(config_entry):
+        return False
+    lamp_identifier = (DOMAIN, dr.format_mac(config_entry.data[CONF_MAC]))
+    return lamp_identifier not in device_entry.identifiers

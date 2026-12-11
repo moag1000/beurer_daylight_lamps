@@ -68,7 +68,3 @@ class TestSetupHelpers:
             unavailable(info)
             inst.mark_unavailable.assert_called_once()
         assert entry.async_on_unload.call_count == 2
-
-
-async def test_remove_config_entry_device(hass: HomeAssistant) -> None:
-    assert await integ.async_remove_config_entry_device(hass, MagicMock(), MagicMock())

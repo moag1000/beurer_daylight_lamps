@@ -12,6 +12,7 @@ from homeassistant.components.number import (
     RestoreNumber,
 )
 from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfTime
+from homeassistant.core import callback
 from homeassistant.helpers.device_registry import (
     CONNECTION_BLUETOOTH,
     DeviceInfo,
@@ -409,6 +410,10 @@ class BeurerSimulationDurationNumber(
         return (
             "sunrise_minutes" if self._key == "sunrise_duration" else "sunset_minutes"
         )
+
+    @callback
+    def async_entity_id_changed(self, old_entity_id: str) -> None:
+        """Change the entity ID in place: nothing here depends on it."""
 
     async def async_added_to_hass(self) -> None:
         """Restore the last duration."""

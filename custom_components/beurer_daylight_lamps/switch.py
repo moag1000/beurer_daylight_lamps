@@ -141,6 +141,10 @@ class BeurerAdaptiveLightingSwitch(
         # (e.g. the user changed it) before this switch blocked it
         self._release_on_unblock = True
 
+    @callback
+    def async_entity_id_changed(self, old_entity_id: str) -> None:
+        """Change the entity ID in place: nothing here depends on it."""
+
     async def async_added_to_hass(self) -> None:
         """Run when entity about to be added to hass."""
         await super().async_added_to_hass()

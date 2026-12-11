@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 from homeassistant.components.select import SelectEntity, SelectEntityDescription
 from homeassistant.const import EntityCategory
+from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.device_registry import (
     CONNECTION_BLUETOOTH,
@@ -158,6 +159,10 @@ class BeurerTherapyUserSelect(
             connections={(CONNECTION_BLUETOOTH, mac)},
         )
 
+    @callback
+    def async_entity_id_changed(self, old_entity_id: str) -> None:
+        """Change the entity ID in place: nothing here depends on it."""
+
     async def async_added_to_hass(self) -> None:
         """Restore last known state on startup."""
         await super().async_added_to_hass()
@@ -200,6 +205,10 @@ class BeurerSunriseProfileSelect(
         self._instance = coordinator.instance
         self._device_name = device_name
         self._attr_unique_id = f"{format_mac(self._instance.mac)}_sunrise_profile"
+
+    @callback
+    def async_entity_id_changed(self, old_entity_id: str) -> None:
+        """Change the entity ID in place: nothing here depends on it."""
 
     async def async_added_to_hass(self) -> None:
         """Restore the last chosen profile."""
