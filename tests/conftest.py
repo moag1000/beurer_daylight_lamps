@@ -157,8 +157,15 @@ def mock_get_device() -> Generator[AsyncMock]:
 
 
 @pytest.fixture
+async def bluetooth_ready(hass: HomeAssistant, mock_bluetooth: None) -> None:
+    """Set up Home Assistant's Bluetooth stack without real adapters."""
+    assert await async_setup_component(hass, "bluetooth", {})
+    await hass.async_block_till_done()
+
+
+@pytest.fixture
 async def setup_lamp(
-    hass: HomeAssistant, mock_bluetooth: None
+    hass: HomeAssistant, bluetooth_ready: None
 ) -> AsyncGenerator[Callable[..., Awaitable[MockConfigEntry]]]:
     """Return a factory that sets up a lamp through the real integration.
 
@@ -167,13 +174,11 @@ async def setup_lamp(
     connection: the lamp advertises, but connecting fails. Tests patch the
     instance's command methods to see what reaches the lamp.
     """
-    assert await async_setup_component(hass, "bluetooth", {})
-    await hass.async_block_till_done()
 
     async def _setup(
         mac: str, name: str = "TL100", entry: MockConfigEntry | None = None
     ) -> MockConfigEntry:
-        _advertise(hass, mac, name)
+        advertise(hass, mac, name)
         if entry is None:
             entry = MockConfigEntry(
                 domain=DOMAIN,
@@ -193,8 +198,8 @@ async def setup_lamp(
         await hass.async_block_till_done()
 
 
-def _advertise(hass: HomeAssistant, mac: str, name: str) -> None:
-    """Feed one advertisement of the lamp into Home Assistant's Bluetooth stack."""
+def lamp_service_info(mac: str, name: str) -> BluetoothServiceInfoBleak:
+    """Return a connectable advertisement of a lamp, as a local adapter hears it."""
     advertisement = AdvertisementData(
         local_name=name,
         manufacturer_data={},
@@ -204,7 +209,7 @@ def _advertise(hass: HomeAssistant, mac: str, name: str) -> None:
         rssi=-60,
         platform_data=(),
     )
-    service_info = BluetoothServiceInfoBleak(
+    return BluetoothServiceInfoBleak(
         name=name,
         address=mac,
         rssi=-60,
@@ -218,4 +223,8 @@ def _advertise(hass: HomeAssistant, mac: str, name: str) -> None:
         time=monotonic_time_coarse(),
         tx_power=-127,
     )
-    async_get_advertisement_callback(hass)(service_info)
+
+
+def advertise(hass: HomeAssistant, mac: str, name: str) -> None:
+    """Feed one advertisement of the lamp into Home Assistant's Bluetooth stack."""
+    async_get_advertisement_callback(hass)(lamp_service_info(mac, name))

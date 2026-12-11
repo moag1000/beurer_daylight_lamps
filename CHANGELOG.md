@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`send_raw_command` is admin-only**: it sends arbitrary bytes to the lamp, so only Home Assistant administrators may call it (automations and scripts keep working). All other actions stay available to every user.
 - **Connection path chosen by Home Assistant only**: the integration's own adapter selection (Shelly detection by name, adapter cooldowns, fallback to non-connectable devices) is removed. It had no effect: Home Assistant's Bluetooth client picks the adapter or proxy itself (signal, free slots, recent failures) and only uses the lamp's address. Logs no longer name an adapter that was not used. The README no longer lists Shelly proxies as supported: they only scan passively and cannot connect.
 - **Connection problems explain the Bluetooth paths**: failed connections log, the diagnostics download shows and the *Bluetooth adapter at capacity* repair names which scanners see the lamp, whether they can connect, their free slots and recent failures (from Home Assistant's Bluetooth stack). An issue then shows at a glance whether only a Shelly sees the lamp or a proxy has no free slot.
+- **Adding a lamp finds rarely advertising lamps**: when no lamp is in Home Assistant's Bluetooth history, the setup asks all scanners for a short active scan before falling back to entering the MAC address. A lamp seen only by a passive scanner is now labelled *not connectable* instead of *via Proxy*.
 
 ### Removed
 

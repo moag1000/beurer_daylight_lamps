@@ -64,7 +64,7 @@ class TestUserStep:
         options = result["data_schema"].schema[CONF_MAC].container
         assert options == {
             "AA:AA:AA:AA:AA:AA": "TL100_1 (-60 dBm)",
-            "BB:BB:BB:BB:BB:BB": "WL90_2 (via Proxy)",
+            "BB:BB:BB:BB:BB:BB": "WL90_2 (not connectable)",
             MANUAL_MAC: "Enter MAC manually",
         }
 

@@ -13,6 +13,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 
 from custom_components.beurer_daylight_lamps.const import DOMAIN
+from tests.conftest import advertise, lamp_service_info
 
 # =============================================================================
 # MAC Validation Tests (No HA dependencies - Pure Unit Tests)
@@ -483,22 +484,54 @@ async def test_connection_cleans_up_instance(hass: HomeAssistant) -> None:
 # =============================================================================
 
 
-@pytest.mark.skip(reason="Requires bluetooth dependency - usb setup fails in CI")
+@pytest.mark.usefixtures("bluetooth_ready")
 async def test_user_step_no_devices_goes_to_manual(hass: HomeAssistant) -> None:
-    """Test user step redirects to manual when no devices found."""
+    """No lamp even after an active sweep: the user enters the MAC."""
+    with patch("homeassistant.components.bluetooth.async_request_active_scan") as sweep:
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": config_entries.SOURCE_USER}
+        )
+
+    sweep.assert_awaited_once()
+    assert result["type"] == FlowResultType.FORM
+    assert result["step_id"] == "manual"
+
+
+@pytest.mark.usefixtures("bluetooth_ready")
+async def test_user_step_active_sweep_finds_lamp(hass: HomeAssistant) -> None:
+    """A lamp that only answers the active sweep is offered in the list."""
+
+    async def lamp_answers(hass: HomeAssistant, duration: float | None = None) -> None:
+        advertise(hass, "AA:BB:CC:DD:EE:01", "TL100")
+
     with patch(
-        "custom_components.beurer_daylight_lamps.config_flow.async_discovered_service_info",
-        return_value=[],
+        "homeassistant.components.bluetooth.async_request_active_scan",
+        side_effect=lamp_answers,
     ):
         result = await hass.config_entries.flow.async_init(
             DOMAIN, context={"source": config_entries.SOURCE_USER}
         )
 
     assert result["type"] == FlowResultType.FORM
-    assert result["step_id"] == "manual"
+    assert result["step_id"] == "user"
+    options = result["data_schema"].schema[CONF_MAC].container
+    assert options["AA:BB:CC:DD:EE:01"] == "TL100 (-60 dBm)"
 
 
-@pytest.mark.skip(reason="Requires bluetooth dependency - usb setup fails in CI")
+@pytest.mark.usefixtures("bluetooth_ready")
+async def test_user_step_lamp_already_seen_needs_no_sweep(hass: HomeAssistant) -> None:
+    """A lamp in the scanners' history is listed without an active sweep."""
+    advertise(hass, "AA:BB:CC:DD:EE:01", "TL100")
+    with patch("homeassistant.components.bluetooth.async_request_active_scan") as sweep:
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": config_entries.SOURCE_USER}
+        )
+
+    sweep.assert_not_awaited()
+    assert result["step_id"] == "user"
+
+
+@pytest.mark.usefixtures("bluetooth_ready")
 async def test_manual_step_invalid_mac(hass: HomeAssistant) -> None:
     """Test manual step with invalid MAC address."""
     with patch(
@@ -519,34 +552,10 @@ async def test_manual_step_invalid_mac(hass: HomeAssistant) -> None:
     assert result["errors"] == {CONF_MAC: "invalid_mac"}
 
 
-@pytest.mark.skip(reason="Requires bluetooth dependency - usb setup fails in CI")
+@pytest.mark.usefixtures("bluetooth_ready")
 async def test_bluetooth_discovery_step(hass: HomeAssistant) -> None:
     """Test Bluetooth discovery triggers config flow."""
-    from bleak.backends.device import BLEDevice
-    from bleak.backends.scanner import AdvertisementData
-    from homeassistant.components.bluetooth import BluetoothServiceInfoBleak
-
-    service_info = BluetoothServiceInfoBleak(
-        name="TL100",
-        address="AA:BB:CC:DD:EE:FF",
-        rssi=-60,
-        manufacturer_data={},
-        service_data={},
-        service_uuids=[],
-        source="local",
-        device=BLEDevice("AA:BB:CC:DD:EE:FF", "TL100"),
-        advertisement=AdvertisementData(
-            local_name="TL100",
-            manufacturer_data={},
-            service_data={},
-            service_uuids=[],
-            rssi=-60,
-            tx_power=None,
-            platform_data=(),
-        ),
-        time=0,
-        connectable=True,
-    )
+    service_info = lamp_service_info("AA:BB:CC:DD:EE:FF", "TL100")
 
     result = await hass.config_entries.flow.async_init(
         DOMAIN,
@@ -558,7 +567,7 @@ async def test_bluetooth_discovery_step(hass: HomeAssistant) -> None:
     assert result["step_id"] == "bluetooth_confirm"
 
 
-@pytest.mark.skip(reason="Requires bluetooth dependency - usb setup fails in CI")
+@pytest.mark.usefixtures("bluetooth_ready")
 async def test_validate_step_connection_success_creates_entry(
     hass: HomeAssistant,
 ) -> None:
