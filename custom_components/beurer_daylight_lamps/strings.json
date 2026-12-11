@@ -3,26 +3,26 @@
         "connection_failed": {
             "message": "Failed to connect to {name} ({mac}). The lamp may be out of Bluetooth range, switched off, or connected to another device."
         },
-        "command_failed": {
-            "message": "The command failed on: {devices}."
-        },
         "initialization_failed": {
             "message": "Failed to initialize {name}: {error}"
         },
         "write_failed": {
             "message": "The command did not reach {name}. The Bluetooth connection was lost; please try again."
         },
-        "no_target_entities": {
-            "message": "No Beurer lamp entities found for the specified target. Ensure you have selected a valid lamp."
-        },
         "invalid_hex_command": {
-            "message": "Invalid hex command: {error}. Use format like 33 01 1E or 33011E."
+            "message": "Invalid hex command: {command}. Use format like 33 01 1E or 33011E."
         },
         "not_supported": {
             "message": "{name} does not have this function."
         },
         "settings_unknown": {
             "message": "{name} did not report its current settings, so they were not changed. Please try again."
+        },
+        "not_a_beurer_light": {
+            "message": "{entity_id} is not a Beurer lamp."
+        },
+        "therapy_user_select_missing": {
+            "message": "The lamp {entity_id} has no therapy user selection."
         }
     },
     "config": {

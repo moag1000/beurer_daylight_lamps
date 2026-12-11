@@ -6,11 +6,11 @@ from datetime import time
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import homeassistant.helpers.config_validation as cv
 import pytest
 from homeassistant.helpers.llm import LLM_API_ASSIST, LLMContext, ToolInput
 
-import custom_components.beurer_daylight_lamps as integ
-from custom_components.beurer_daylight_lamps import condition, llm, trigger
+from custom_components.beurer_daylight_lamps import condition, llm, services, trigger
 from custom_components.beurer_daylight_lamps import time as time_platform
 from custom_components.beurer_daylight_lamps.beurer_daylight_lamps import (
     BeurerInstance,
@@ -287,9 +287,20 @@ def _llm_setup(hass, *, exposed: bool = True):
     ]
 
 
+_ACTIVE_PATCHES: list = []
+
+
 def _enter(patches):
     for p in patches:
         p.start()
+        _ACTIVE_PATCHES.append(p)
+
+
+def _stop() -> None:
+    # Not _stop(): that also stops the session-wide patches of the
+    # test plugin (e.g. the network source IP), breaking later tests.
+    while _ACTIVE_PATCHES:
+        _ACTIVE_PATCHES.pop().stop()
 
 
 async def test_llm_tools_only_with_exposed_lamps(hass) -> None:
@@ -299,7 +310,7 @@ async def test_llm_tools_only_with_exposed_lamps(hass) -> None:
     try:
         assert llm.async_get_tools(hass, _llm_context(), LLM_API_ASSIST) is None
     finally:
-        patch.stopall()
+        _stop()
 
     _enter(_llm_setup(hass))
     try:
@@ -310,7 +321,7 @@ async def test_llm_tools_only_with_exposed_lamps(hass) -> None:
         assert all(t.integration == DOMAIN for t in tools.tools)
         assert llm.async_get_tools(hass, _llm_context(), "other_api") is None
     finally:
-        patch.stopall()
+        _stop()
 
 
 async def test_llm_start_sunrise_calls_service(hass) -> None:
@@ -321,7 +332,10 @@ async def test_llm_start_sunrise_calls_service(hass) -> None:
         calls.append(call)
 
     hass.services.async_register(
-        DOMAIN, "start_sunrise", record, schema=integ.SERVICE_SUNRISE_SCHEMA
+        DOMAIN,
+        "start_sunrise",
+        record,
+        schema=cv.make_entity_service_schema(services.SUNRISE_FIELDS),
     )
     _enter(_llm_setup(hass))
     try:
@@ -349,7 +363,7 @@ async def test_llm_start_sunrise_calls_service(hass) -> None:
         assert result.data["success"] is False
         assert len(calls) == 1
     finally:
-        patch.stopall()
+        _stop()
 
 
 async def test_llm_sunset_and_stop(hass) -> None:
@@ -360,13 +374,16 @@ async def test_llm_sunset_and_stop(hass) -> None:
         calls.append(call)
 
     hass.services.async_register(
-        DOMAIN, "start_sunset", record, schema=integ.SERVICE_SUNSET_SCHEMA
+        DOMAIN,
+        "start_sunset",
+        record,
+        schema=cv.make_entity_service_schema(services.SUNSET_FIELDS),
     )
     hass.services.async_register(
         DOMAIN,
         "stop_simulation",
         record,
-        schema=integ.SERVICE_STOP_SIMULATION_SCHEMA,
+        schema=cv.make_entity_service_schema({}),
     )
     _enter(_llm_setup(hass))
     try:
@@ -380,7 +397,7 @@ async def test_llm_sunset_and_stop(hass) -> None:
         assert calls[0].data["duration"] == 30
         assert calls[0].data["end_brightness"] == 0
     finally:
-        patch.stopall()
+        _stop()
 
 
 async def test_llm_therapy_status(hass) -> None:
@@ -391,7 +408,7 @@ async def test_llm_therapy_status(hass) -> None:
             hass, ToolInput(tool_name="x", tool_args={}), _llm_context()
         )
     finally:
-        patch.stopall()
+        _stop()
     assert result.data == {
         "success": True,
         "lamps": [
@@ -416,6 +433,6 @@ async def test_llm_no_lamp_exposed(hass) -> None:
             hass, ToolInput(tool_name="x", tool_args={}), _llm_context()
         )
     finally:
-        patch.stopall()
+        _stop()
     assert result.error is True
     assert result.data["success"] is False

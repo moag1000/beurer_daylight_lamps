@@ -3,26 +3,26 @@
         "connection_failed": {
             "message": "Keine Verbindung zu {name} ({mac}). Die Lampe ist eventuell außer Bluetooth-Reichweite, ausgeschaltet oder mit einem anderen Gerät verbunden."
         },
-        "command_failed": {
-            "message": "Der Befehl ist fehlgeschlagen bei: {devices}."
-        },
         "initialization_failed": {
             "message": "Initialisierung von {name} fehlgeschlagen: {error}"
         },
         "write_failed": {
             "message": "Der Befehl hat {name} nicht erreicht. Die Bluetooth-Verbindung ist abgerissen, bitte erneut versuchen."
         },
-        "no_target_entities": {
-            "message": "Für das angegebene Ziel wurde keine Beurer-Lampe gefunden. Bitte eine gültige Lampe auswählen."
-        },
         "invalid_hex_command": {
-            "message": "Ungültiger Hex-Befehl: {error}. Format z. B. 33 01 1E oder 33011E."
+            "message": "Ungültiger Hex-Befehl: {command}. Format z. B. 33 01 1E oder 33011E."
         },
         "not_supported": {
             "message": "{name} hat diese Funktion nicht."
         },
         "settings_unknown": {
             "message": "{name} hat seine aktuellen Einstellungen nicht gemeldet, daher wurde nichts geändert. Bitte erneut versuchen."
+        },
+        "not_a_beurer_light": {
+            "message": "{entity_id} ist keine Beurer-Lampe."
+        },
+        "therapy_user_select_missing": {
+            "message": "Die Lampe {entity_id} hat keine Auswahl für den Therapie-Nutzer."
         }
     },
     "config": {

@@ -14,6 +14,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **Deprecation warning on every Assist tool call** (HA 2026.10+): the sunrise, sunset, stop and therapy status tools return a `ToolResult` (the old dict return stops working in HA 2027.11). They also declare a title and annotations, so assistants know the status tool only reads and none of the tools reach outside Home Assistant.
+- **Sunrise, sunset and stop stopped at the first unreachable lamp**: with several lamps as target, the lamps after a failing one got nothing. All actions now run on every targeted lamp and then report the failure.
+
+### Changed
+
+- **Actions are entity actions of the light platform**: Home Assistant now resolves the target (lamp, device, area, label) and calls each lamp, as for its own actions. An unavailable lamp (not seen by any Bluetooth adapter) is skipped with a warning in the log, like `light.turn_on` does, instead of failing with a connection error. *Set therapy user* errors are translated.
 
 ## [1.40.0] - 2026-11-24
 
