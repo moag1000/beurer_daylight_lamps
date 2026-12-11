@@ -276,7 +276,7 @@ def _llm_setup(hass, *, exposed: bool = True):
     )
     instance.sunrise_simulation.is_running = True
     entry = SimpleNamespace(
-        title="Bedroom", runtime_data=SimpleNamespace(instance=instance)
+        title="Bedroom", data={}, runtime_data=SimpleNamespace(instance=instance)
     )
     ent_reg = MagicMock()
     ent_reg.async_get_entity_id.return_value = "light.bedroom_lamp"

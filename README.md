@@ -59,6 +59,7 @@ I heavily used claude as I did in other projects but focused on keeping it tight
 - **Light Exposure Tracking**: Track daily and weekly bright light exposure minutes
 - **Daily Goal Progress**: Configurable daily light exposure goal with progress sensor
 - **Goal Reached Notification**: Binary sensor for automation triggers when daily goal is met
+- **Per-person totals**: with a *therapy user* selected on the lamp, the **Beurer Therapy Hub** (an extra entry Home Assistant creates with the first lamp and removes with the last) sums each person's minutes over all lamps (*today*, *this week*, *daily goal progress*)
 
 ### Entities Created
 

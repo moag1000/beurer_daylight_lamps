@@ -95,7 +95,8 @@
             "cannot_validate": "Verbindung konnte nicht validiert werden",
             "cannot_connect": "Verbindung zur Lampe fehlgeschlagen",
             "reauth_successful": "Erneute Verbindung erfolgreich",
-            "reconfigure_successful": "Neukonfiguration erfolgreich"
+            "reconfigure_successful": "Neukonfiguration erfolgreich",
+            "hub_not_reconfigurable": "Der Therapie-Hub hat keine Einstellungen. Er wird mit den Lampen angelegt und entfernt."
         }
     },
     "options": {
@@ -281,6 +282,15 @@
                         }
                     }
                 }
+            },
+            "person_therapy_today": {
+                "name": "{person} Lichtexposition heute"
+            },
+            "person_therapy_week": {
+                "name": "{person} Lichtexposition diese Woche"
+            },
+            "person_therapy_progress": {
+                "name": "{person} Tagesfortschritt"
             }
         },
         "binary_sensor": {

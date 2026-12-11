@@ -95,7 +95,8 @@
             "cannot_validate": "Could not validate connection",
             "cannot_connect": "Failed to connect to lamp",
             "reauth_successful": "Reconnection successful",
-            "reconfigure_successful": "Reconfiguration successful"
+            "reconfigure_successful": "Reconfiguration successful",
+            "hub_not_reconfigurable": "The Therapy Hub has nothing to configure. It is created and removed together with the lamps."
         }
     },
     "options": {
@@ -281,6 +282,15 @@
                         }
                     }
                 }
+            },
+            "person_therapy_today": {
+                "name": "{person} light exposure today"
+            },
+            "person_therapy_week": {
+                "name": "{person} light exposure this week"
+            },
+            "person_therapy_progress": {
+                "name": "{person} daily goal progress"
             }
         },
         "binary_sensor": {

@@ -3,13 +3,10 @@
 from __future__ import annotations
 
 from datetime import datetime
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from homeassistant.core import HomeAssistant
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.beurer_daylight_lamps.const import DOMAIN
 from custom_components.beurer_daylight_lamps.exceptions import (
     BeurerError,
     BeurerWriteError,
@@ -19,12 +16,8 @@ from custom_components.beurer_daylight_lamps.sensor import (
     SENSOR_DESCRIPTIONS,
     THERAPY_SENSOR_DESCRIPTIONS,
     BeurerConnectionHealthSensor,
-    BeurerPersonTherapySensor,
     BeurerSensor,
     BeurerTherapySensor,
-)
-from custom_components.beurer_daylight_lamps.sensor import (
-    async_setup_entry as sensor_setup_entry,
 )
 from custom_components.beurer_daylight_lamps.switch import (
     DEVICE_SWITCH_DESCRIPTIONS,
@@ -198,74 +191,3 @@ class TestSensors:
             _desc(CONNECTION_HEALTH_SENSOR_DESCRIPTIONS, "command_success_rate"),
         )
         assert rate.extra_state_attributes == {"total_commands": 40}
-
-
-class TestPersonSensors:
-    """Per-person therapy aggregation on the Therapy Hub."""
-
-    async def test_setup_creates_person_sensors(
-        self, hass: HomeAssistant, coordinator: MagicMock
-    ) -> None:
-        entry = MockConfigEntry(
-            domain=DOMAIN, data={"name": "TL100"}, options={"therapy_goal": 20}
-        )
-        entry.add_to_hass(hass)
-        entry.runtime_data = MagicMock(coordinator=coordinator)
-        hass.states.async_set("person.anna", "home")
-        added: list = []
-
-        def add(entities, *args):
-            added.extend(entities)
-
-        await sensor_setup_entry(hass, entry, add)
-        persons = [e for e in added if isinstance(e, BeurerPersonTherapySensor)]
-        assert {p.unique_id for p in persons} == {
-            "therapy_today_anna",
-            "therapy_week_anna",
-            "therapy_progress_anna",
-        }
-
-        # A person added later gets its own sensors, exactly once
-        hass.states.async_set("person.ben", "home")
-        await hass.async_block_till_done()
-        hass.states.async_remove("person.ben")
-        hass.states.async_set("person.ben", "home")
-        await hass.async_block_till_done()
-        ben = [e for e in added if e.unique_id and e.unique_id.endswith("_ben")]
-        assert len(ben) == 3
-
-        # A second lamp does not add the person sensors again
-        before = len(added)
-        await sensor_setup_entry(hass, entry, add)
-        assert not any(isinstance(e, BeurerPersonTherapySensor) for e in added[before:])
-
-        # Values come from the hub, the goal from the first entry
-        progress = next(p for p in persons if p.unique_id == "therapy_progress_anna")
-        assert progress.native_unit_of_measurement == "%"
-        assert progress.device_info["name"] == "Beurer Therapy Hub"
-        with (
-            patch(
-                "custom_components.beurer_daylight_lamps.sensor.today_minutes_for",
-                return_value=12.34,
-            ),
-            patch(
-                "custom_components.beurer_daylight_lamps.sensor.week_minutes_for",
-                return_value=56.78,
-            ),
-            patch(
-                "custom_components.beurer_daylight_lamps.sensor.goal_progress_for",
-                return_value=61,
-            ) as goal,
-        ):
-            values = {p.unique_id: p.native_value for p in persons}
-        assert values == {
-            "therapy_today_anna": 12.3,
-            "therapy_week_anna": 56.8,
-            "therapy_progress_anna": 61,
-        }
-        assert goal.call_args.args[2] == 20
-
-    def test_default_goal_without_entries(self, hass: HomeAssistant) -> None:
-        sensor = BeurerPersonTherapySensor(hass, "person.x", "x", "week")
-        assert sensor.native_unit_of_measurement == "min"
-        assert sensor._first_goal() > 0

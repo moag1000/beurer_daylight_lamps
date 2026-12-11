@@ -396,3 +396,6 @@ DEFAULT_THERAPY_USER: str | None = None
 THERAPY_USER_UNKNOWN = "unknown"
 EVENT_THERAPY_SESSION = "beurer_daylight_lamps_therapy_session"
 THERAPY_HUB_IDENTIFIER = "therapy_hub"
+# The Therapy Hub is a config entry of its own, marked in its data
+CONF_ENTRY_TYPE = "entry_type"
+ENTRY_TYPE_THERAPY_HUB = "therapy_hub"

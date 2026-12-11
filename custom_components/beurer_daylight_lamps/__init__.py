@@ -26,7 +26,13 @@ from .const import DOMAIN, LOGGER
 from .coordinator import BeurerDataUpdateCoordinator
 from .data import BeurerConfigEntry, BeurerRuntimeData
 from .services import async_setup_services
-from .therapy_hub import HUB_DATA_KEY, get_or_create_hub
+from .therapy_hub import (
+    async_ensure_hub_entry,
+    async_remove_hub_entry_if_unused,
+    async_remove_legacy_hub_device,
+    hub_device_info,
+    is_hub_entry,
+)
 
 if TYPE_CHECKING:
     from homeassistant.helpers.typing import ConfigType
@@ -43,6 +49,8 @@ PLATFORMS: list[Platform] = [
     Platform.EVENT,
     Platform.TIME,
 ]
+# The Therapy Hub entry only has the per-person sensors
+HUB_PLATFORMS: list[Platform] = [Platform.SENSOR]
 
 
 def _get_ble_device_and_rssi(
@@ -266,7 +274,14 @@ async def _async_options_updated(hass: HomeAssistant, entry: BeurerConfigEntry) 
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: BeurerConfigEntry) -> bool:
-    """Set up Beurer daylight lamp from a config entry."""
+    """Set up a lamp, or the Therapy Hub, from a config entry."""
+    if is_hub_entry(entry):
+        dr.async_get(hass).async_get_or_create(
+            config_entry_id=entry.entry_id, **hub_device_info()
+        )
+        await hass.config_entries.async_forward_entry_setups(entry, HUB_PLATFORMS)
+        return True
+
     mac_address = entry.data[CONF_MAC]
     device_name = entry.data.get(CONF_NAME, "Beurer Lamp")
     LOGGER.debug("Setting up Beurer device with MAC: %s", mac_address)
@@ -302,11 +317,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: BeurerConfigEntry) -> bo
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
-    # Ensure the virtual Therapy Hub device exists (singleton per hass instance).
-    # ensure_device returns None when the entry is not yet registered (e.g. in
-    # tests using bare MagicMock entries) — that is benign and we log nothing.
-    hub = get_or_create_hub(hass)
-    hub.ensure_device(entry)
+    async_remove_legacy_hub_device(hass, entry.entry_id)
+    async_ensure_hub_entry(hass)
 
     # Auto-connect after setup to get initial state (runs in background)
     async def _async_initial_connect() -> None:
@@ -329,6 +341,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: BeurerConfigEntry) -> bo
 
 async def async_unload_entry(hass: HomeAssistant, entry: BeurerConfigEntry) -> bool:
     """Unload a config entry."""
+    if is_hub_entry(entry):
+        return await hass.config_entries.async_unload_platforms(entry, HUB_PLATFORMS)
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unload_ok:
         # Shutdown coordinator first
@@ -341,29 +355,15 @@ async def async_unload_entry(hass: HomeAssistant, entry: BeurerConfigEntry) -> b
             await store.async_save(
                 entry.runtime_data.instance.therapy_tracker.as_storage_dict()
             )
-
-        # Remove the virtual Therapy Hub device only when the last entry is gone
-        remaining = [
-            e
-            for e in hass.config_entries.async_entries(DOMAIN)
-            if e.entry_id != entry.entry_id
-        ]
-        if not remaining:
-            domain_data = hass.data.get(DOMAIN, {})
-            hub = domain_data.get(HUB_DATA_KEY)
-            if hub is not None:
-                hub.remove_device()
-                domain_data.pop(HUB_DATA_KEY, None)
-            # Clear the sensors-added marker so re-adding the entry recreates
-            # per-person sensors correctly.
-            domain_data.pop(f"{HUB_DATA_KEY}_sensors_added", None)
-
     return unload_ok
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: BeurerConfigEntry) -> None:
-    """Delete the stored therapy history when the lamp is removed."""
+    """Delete a removed lamp's therapy history; drop the hub with the last lamp."""
+    if is_hub_entry(entry):
+        return
     await _therapy_store(hass, entry.entry_id).async_remove()
+    async_remove_hub_entry_if_unused(hass, entry.entry_id)
 
 
 async def async_remove_config_entry_device(

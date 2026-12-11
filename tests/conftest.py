@@ -170,15 +170,18 @@ async def setup_lamp(
     assert await async_setup_component(hass, "bluetooth", {})
     await hass.async_block_till_done()
 
-    async def _setup(mac: str, name: str = "TL100") -> MockConfigEntry:
+    async def _setup(
+        mac: str, name: str = "TL100", entry: MockConfigEntry | None = None
+    ) -> MockConfigEntry:
         _advertise(hass, mac, name)
-        entry = MockConfigEntry(
-            domain=DOMAIN,
-            data={CONF_MAC: mac, CONF_NAME: name},
-            unique_id=format_mac(mac),
-            title=name,
-        )
-        entry.add_to_hass(hass)
+        if entry is None:
+            entry = MockConfigEntry(
+                domain=DOMAIN,
+                data={CONF_MAC: mac, CONF_NAME: name},
+                unique_id=format_mac(mac),
+                title=name,
+            )
+            entry.add_to_hass(hass)
         assert await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
         return entry

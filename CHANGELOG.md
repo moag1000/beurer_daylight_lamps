@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Deprecation warning on every Assist tool call** (HA 2026.10+): the sunrise, sunset, stop and therapy status tools return a `ToolResult` (the old dict return stops working in HA 2027.11). They also declare a title and annotations, so assistants know the status tool only reads and none of the tools reach outside Home Assistant.
 - **Sunrise, sunset and stop stopped at the first unreachable lamp**: with several lamps as target, the lamps after a failing one got nothing. All actions now run on every targeted lamp and then report the failure.
+- **Therapy Hub with several lamps** (HA 2026.8+): since devices belong to a single config entry, every lamp created its own *Beurer Therapy Hub* device, and the per-person sensors disappeared until the next restart when the first lamp was reloaded (e.g. after changing its options). The hub is now an entry of its own, created with the first lamp and removed with the last one. It owns the hub device and the per-person sensors. The extra hub devices are removed on update; the per-person sensors keep their entity ids and history. They now have translated names with the person's name and the *duration* device class.
 
 ### Changed
 

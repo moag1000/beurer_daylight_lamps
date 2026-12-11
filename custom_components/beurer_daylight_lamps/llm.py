@@ -26,6 +26,7 @@ from homeassistant.helpers.llm import (
 )
 
 from .const import DOMAIN
+from .therapy_hub import loaded_lamp_entries
 
 if TYPE_CHECKING:
     from homeassistant.util.json import JsonObjectType
@@ -43,7 +44,7 @@ def _exposed_lamps(
     ent_reg = er.async_get(hass)
     lamps: list[tuple[BeurerConfigEntry, str]] = []
     entry: BeurerConfigEntry
-    for entry in hass.config_entries.async_loaded_entries(DOMAIN):
+    for entry in loaded_lamp_entries(hass):
         entity_id = ent_reg.async_get_entity_id(
             Platform.LIGHT, DOMAIN, format_mac(entry.runtime_data.instance.mac)
         )

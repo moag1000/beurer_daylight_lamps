@@ -1,14 +1,25 @@
-"""Singleton hub for per-person therapy aggregation across all Beurer lamps."""
+"""Therapy Hub: per-person therapy totals across all Beurer lamps.
+
+The hub is a config entry of its own (created automatically with the first
+lamp, removed with the last one). It owns the "Beurer Therapy Hub" device and
+the per-person sensors, so they do not depend on which lamp is loaded.
+"""
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.config_entries import SOURCE_SYSTEM
 from homeassistant.helpers import device_registry as dr
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN, LOGGER, THERAPY_HUB_IDENTIFIER
+from .const import (
+    CONF_ENTRY_TYPE,
+    DOMAIN,
+    ENTRY_TYPE_THERAPY_HUB,
+    LOGGER,
+    THERAPY_HUB_IDENTIFIER,
+)
 from .therapy import start_of_local_week
 
 if TYPE_CHECKING:
@@ -17,90 +28,89 @@ if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
     from homeassistant.core import HomeAssistant
 
+    from .data import BeurerConfigEntry
     from .therapy import TherapyTracker
 
-HUB_DATA_KEY = "therapy_hub"
+THERAPY_HUB_NAME = "Beurer Therapy Hub"
 
 
-class TherapyHub:
-    """Singleton that owns the virtual 'Beurer Therapy Hub' device."""
+def is_hub_entry(entry: ConfigEntry) -> bool:
+    """Return True for the Therapy Hub's config entry."""
+    return entry.data.get(CONF_ENTRY_TYPE) == ENTRY_TYPE_THERAPY_HUB
 
-    def __init__(self, hass: HomeAssistant) -> None:
-        """Initialize TherapyHub."""
-        self.hass = hass
-        self.owning_entry_id: str | None = None
 
-    def ensure_device(self, owning_entry: ConfigEntry) -> dr.DeviceEntry | None:
-        """Create or update the virtual hub device in the device registry.
+def hub_device_info() -> dr.DeviceInfo:
+    """Return the device info of the Therapy Hub device."""
+    return dr.DeviceInfo(
+        identifiers={(DOMAIN, THERAPY_HUB_IDENTIFIER)},
+        name=THERAPY_HUB_NAME,
+        manufacturer="Beurer",
+        model="Therapy Aggregation",
+        entry_type=dr.DeviceEntryType.SERVICE,
+    )
 
-        Uses async_get_or_create so repeated calls are idempotent — HA
-        deduplicates on the identifiers tuple.
 
-        Returns None when the config entry is not registered with HA (e.g. in
-        test mocks that use a bare MagicMock entry), so callers must handle a
-        None return value gracefully.
-        """
-        dev_reg = dr.async_get(self.hass)
-        try:
-            device = dev_reg.async_get_or_create(
-                config_entry_id=owning_entry.entry_id,
-                identifiers={(DOMAIN, THERAPY_HUB_IDENTIFIER)},
-                name="Beurer Therapy Hub",
-                manufacturer="Beurer",
-                model="Therapy Aggregation",
-                entry_type=dr.DeviceEntryType.SERVICE,
-            )
-        except HomeAssistantError as err:
-            LOGGER.debug("Could not create therapy hub device: %s", err)
-            return None
-        self.owning_entry_id = owning_entry.entry_id
-        return device
+def lamp_entries(hass: HomeAssistant) -> list[BeurerConfigEntry]:
+    """Return the config entries of all lamps (without the hub)."""
+    return [
+        entry
+        for entry in hass.config_entries.async_entries(DOMAIN)
+        if not is_hub_entry(entry)
+    ]
 
-    def remove_device(self) -> None:
-        """Remove the virtual hub device from the device registry.
 
-        Safe to call when the device does not exist (no-op in that case).
-        """
-        dev_reg = dr.async_get(self.hass)
-        device = dev_reg.async_get_device(
-            identifiers={(DOMAIN, THERAPY_HUB_IDENTIFIER)}
+def loaded_lamp_entries(hass: HomeAssistant) -> list[BeurerConfigEntry]:
+    """Return the config entries of all loaded lamps."""
+    return [
+        entry
+        for entry in hass.config_entries.async_loaded_entries(DOMAIN)
+        if not is_hub_entry(entry)
+    ]
+
+
+def _hub_entry(hass: HomeAssistant) -> ConfigEntry | None:
+    return next(
+        (e for e in hass.config_entries.async_entries(DOMAIN) if is_hub_entry(e)),
+        None,
+    )
+
+
+def async_ensure_hub_entry(hass: HomeAssistant) -> None:
+    """Create the hub's config entry if it does not exist yet."""
+    if _hub_entry(hass) is not None:
+        return
+    hass.async_create_task(
+        hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_SYSTEM}),
+        "beurer_create_therapy_hub",
+    )
+
+
+def async_remove_hub_entry_if_unused(
+    hass: HomeAssistant, removed_entry_id: str
+) -> None:
+    """Remove the hub's config entry once the last lamp is removed."""
+    if any(e.entry_id != removed_entry_id for e in lamp_entries(hass)):
+        return
+    if (hub := _hub_entry(hass)) is not None:
+        hass.async_create_task(
+            hass.config_entries.async_remove(hub.entry_id),
+            "beurer_remove_therapy_hub",
         )
-        if device is not None:
+
+
+def async_remove_legacy_hub_device(hass: HomeAssistant, lamp_entry_id: str) -> None:
+    """Remove the hub device that versions before 1.41 created for every lamp."""
+    dev_reg = dr.async_get(hass)
+    for device in dr.async_entries_for_config_entry(dev_reg, lamp_entry_id):
+        if (DOMAIN, THERAPY_HUB_IDENTIFIER) in device.identifiers:
+            LOGGER.debug("Removing old Therapy Hub device of entry %s", lamp_entry_id)
             dev_reg.async_remove_device(device.id)
-        self.owning_entry_id = None
-
-
-def get_or_create_hub(hass: HomeAssistant) -> TherapyHub:
-    """Return the TherapyHub singleton for this hass instance.
-
-    Creates one if it does not yet exist and stores it in
-    ``hass.data[DOMAIN][HUB_DATA_KEY]``.
-    """
-    domain_data = hass.data.setdefault(DOMAIN, {})
-    hub = domain_data.get(HUB_DATA_KEY)
-    if hub is None:
-        hub = TherapyHub(hass)
-        domain_data[HUB_DATA_KEY] = hub
-    return cast("TherapyHub", hub)
-
-
-# ---------------------------------------------------------------------------
-# Per-person aggregation helpers
-# ---------------------------------------------------------------------------
 
 
 def _iter_trackers(hass: HomeAssistant) -> Iterator[TherapyTracker]:
-    """Yield each lamp's TherapyTracker from runtime_data."""
-    for entry in hass.config_entries.async_entries(DOMAIN):
-        runtime = getattr(entry, "runtime_data", None)
-        if runtime is None:
-            continue
-        instance = getattr(runtime, "instance", None)
-        if instance is None:
-            continue
-        tracker = getattr(instance, "therapy_tracker", None)
-        if tracker is not None:
-            yield tracker
+    """Yield the TherapyTracker of each loaded lamp."""
+    for entry in loaded_lamp_entries(hass):
+        yield entry.runtime_data.instance.therapy_tracker
 
 
 def today_minutes_for(hass: HomeAssistant, person_id: str) -> float:

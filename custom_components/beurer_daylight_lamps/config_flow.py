@@ -34,7 +34,15 @@ from homeassistant.helpers.selector import (
 )
 
 from .beurer_daylight_lamps import BeurerInstance
-from .const import CONF_DEFAULT_THERAPY_USER, DEVICE_NAME_PREFIXES, DOMAIN, LOGGER
+from .const import (
+    CONF_DEFAULT_THERAPY_USER,
+    CONF_ENTRY_TYPE,
+    DEVICE_NAME_PREFIXES,
+    DOMAIN,
+    ENTRY_TYPE_THERAPY_HUB,
+    LOGGER,
+    THERAPY_HUB_IDENTIFIER,
+)
 from .exceptions import BeurerError
 
 if TYPE_CHECKING:
@@ -63,6 +71,23 @@ class BeurerConfigFlow(ConfigFlow, domain=DOMAIN):
     ) -> OptionsFlow:
         """Create the options flow."""
         return BeurerOptionsFlowHandler()
+
+    @classmethod
+    @callback
+    def async_supports_options_flow(cls, config_entry: ConfigEntry) -> bool:
+        """Return True for lamps; the Therapy Hub has no options."""
+        return config_entry.data.get(CONF_ENTRY_TYPE) != ENTRY_TYPE_THERAPY_HUB
+
+    async def async_step_system(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Create the Therapy Hub entry (started by the first lamp's setup)."""
+        await self.async_set_unique_id(THERAPY_HUB_IDENTIFIER)
+        self._abort_if_unique_id_configured()
+        return self.async_create_entry(
+            title="Beurer Therapy Hub",
+            data={CONF_ENTRY_TYPE: ENTRY_TYPE_THERAPY_HUB},
+        )
 
     def __init__(self) -> None:
         """Initialize the config flow."""
@@ -376,6 +401,12 @@ class BeurerConfigFlow(ConfigFlow, domain=DOMAIN):
         self._reconfigure_entry = self.hass.config_entries.async_get_entry(
             self.context["entry_id"]
         )
+        if (
+            self._reconfigure_entry
+            and self._reconfigure_entry.data.get(CONF_ENTRY_TYPE)
+            == ENTRY_TYPE_THERAPY_HUB
+        ):
+            return self.async_abort(reason="hub_not_reconfigurable")
         if self._reconfigure_entry:
             self._mac = self._reconfigure_entry.data.get(CONF_MAC)
             self._name = self._reconfigure_entry.data.get(CONF_NAME)
