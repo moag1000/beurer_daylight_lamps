@@ -232,12 +232,15 @@ async def _async_setup_therapy_storage(
     return store
 
 
-async def _async_options_updated(hass: HomeAssistant, entry: BeurerConfigEntry) -> None:
-    """Apply a changed daily goal from the options to the lamp."""
-    if (goal := entry.options.get(CONF_THERAPY_GOAL)) is not None:
-        instance = entry.runtime_data.instance
-        if int(goal) != instance.therapy_daily_goal:
-            instance.set_therapy_daily_goal(int(goal))
+async def _async_entry_updated(hass: HomeAssistant, entry: BeurerConfigEntry) -> None:
+    """Reload for a new name (reconfigure); apply a new daily goal live."""
+    instance = entry.runtime_data.instance
+    if entry.data.get(CONF_NAME, "Beurer Lamp") != instance.name:
+        hass.config_entries.async_schedule_reload(entry.entry_id)
+        return
+    goal = entry.options.get(CONF_THERAPY_GOAL)
+    if goal is not None and int(goal) != instance.therapy_daily_goal:
+        instance.set_therapy_daily_goal(int(goal))
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: BeurerConfigEntry) -> bool:
@@ -271,7 +274,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: BeurerConfigEntry) -> bo
     )
 
     therapy_store = await _async_setup_therapy_storage(hass, entry, instance)
-    entry.async_on_unload(entry.add_update_listener(_async_options_updated))
+    entry.async_on_unload(entry.add_update_listener(_async_entry_updated))
 
     coordinator = BeurerDataUpdateCoordinator(
         hass, instance, device_name, config_entry=entry

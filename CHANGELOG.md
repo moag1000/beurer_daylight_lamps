@@ -27,10 +27,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Adding a lamp finds rarely advertising lamps**: when no lamp is in Home Assistant's Bluetooth history, the setup asks all scanners for a short active scan before falling back to entering the MAC address. A lamp seen only by a passive scanner is now labelled *not connectable* instead of *via Proxy*.
 - The identify button uses Home Assistant's *identify* device class, and renaming an entity ID changes it in place from HA 2026.11 on (a running fade is no longer interrupted). Repair issues look up the lamp's name with the device-registry lookup that replaces the deprecated one.
 - All lamp entities share one base entity (`entity.py`) instead of 22 copies of the device description. No change for users: same device, same entity IDs.
+- Reconfigure finishes through Home Assistant's `async_update_and_abort`, so its success message comes from Home Assistant's own translations; the entry's update listener reloads the lamp when its name changed, and applies a new daily goal without a reload as before. Two abort texts that duplicated HA's (or were unused) are removed.
 
 ### Removed
 
 - The *device not found* repair flow: no version creates this issue anymore. A leftover issue is deleted when the lamp is set up.
+- The reauthentication step: nothing ever started it (Bluetooth lamps have no credentials), so it was unreachable. The quality scale marks the rule as exempt.
 
 ## [1.40.0] - 2026-11-24
 

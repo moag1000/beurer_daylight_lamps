@@ -117,7 +117,6 @@ def test_config_flow_init() -> None:
     assert flow._discovery_info is None
     assert flow._ble_device is None
     assert flow._rssi is None
-    assert flow._reauth_entry is None
     assert flow._reconfigure_entry is None
     assert flow._discovered_devices == {}
 
@@ -928,32 +927,6 @@ class TestAsyncStepValidate:
         assert result["type"] == "abort"
         assert result["reason"] == "cannot_connect"
 
-    @pytest.mark.asyncio
-    async def test_validate_reconfigure_updates_entry(
-        self, hass: HomeAssistant
-    ) -> None:
-        """Test validate updates entry during reconfigure."""
-        from custom_components.beurer_daylight_lamps.config_flow import BeurerConfigFlow
-
-        mock_entry = MagicMock()
-        mock_entry.entry_id = "test_entry_id"
-
-        flow = BeurerConfigFlow()
-        flow.hass = hass
-        flow._mac = "AA:BB:CC:DD:EE:FF"
-        flow._name = "Updated Lamp"
-        flow._reconfigure_entry = mock_entry
-
-        with (
-            patch.object(hass.config_entries, "async_update_entry") as mock_update,
-            patch.object(hass.config_entries, "async_reload", new_callable=AsyncMock),
-        ):
-            result = await flow.async_step_validate(user_input={"flicker": True})
-
-        assert result["type"] == "abort"
-        assert result["reason"] == "reconfigure_successful"
-        mock_update.assert_called_once()
-
 
 class TestAsyncStepUser:
     """Tests for async_step_user."""
@@ -1009,158 +982,6 @@ class TestAsyncStepUser:
 
         assert flow._ble_device == mock_device
         assert flow._rssi == -55
-
-
-class TestAsyncStepReauth:
-    """Tests for reauth flow."""
-
-    @pytest.mark.asyncio
-    async def test_reauth_step_extracts_entry_data(self, hass: HomeAssistant) -> None:
-        """Test reauth step extracts entry data."""
-        from custom_components.beurer_daylight_lamps.config_flow import BeurerConfigFlow
-
-        mock_entry = MagicMock()
-        mock_entry.data = {CONF_MAC: "AA:BB:CC:DD:EE:FF", CONF_NAME: "Old Lamp"}
-
-        flow = BeurerConfigFlow()
-        flow.hass = hass
-        flow.context = {"entry_id": "test_id"}
-
-        with (
-            patch.object(
-                hass.config_entries, "async_get_entry", return_value=mock_entry
-            ),
-            patch.object(
-                flow,
-                "async_step_reauth_confirm",
-                new_callable=AsyncMock,
-                return_value={},
-            ),
-        ):
-            await flow.async_step_reauth(
-                entry_data={CONF_MAC: "AA:BB:CC:DD:EE:FF", CONF_NAME: "Old Lamp"}
-            )
-
-        assert flow._mac == "AA:BB:CC:DD:EE:FF"
-        assert flow._name == "Old Lamp"
-        assert flow._reauth_entry == mock_entry
-
-    @pytest.mark.asyncio
-    async def test_reauth_confirm_no_input_shows_form(
-        self, hass: HomeAssistant
-    ) -> None:
-        """Test reauth confirm shows form when no input."""
-        from custom_components.beurer_daylight_lamps.config_flow import BeurerConfigFlow
-
-        flow = BeurerConfigFlow()
-        flow.hass = hass
-        flow._name = "Test Lamp"
-
-        result = await flow.async_step_reauth_confirm(user_input=None)
-
-        assert result["type"] == "form"
-        assert result["step_id"] == "reauth_confirm"
-
-    @pytest.mark.asyncio
-    async def test_reauth_confirm_success_updates_entry(
-        self, hass: HomeAssistant
-    ) -> None:
-        """Test reauth confirm updates entry on success."""
-        from custom_components.beurer_daylight_lamps.config_flow import BeurerConfigFlow
-
-        mock_entry = MagicMock()
-        mock_entry.entry_id = "test_entry"
-
-        flow = BeurerConfigFlow()
-        flow.hass = hass
-        flow._mac = "AA:BB:CC:DD:EE:FF"
-        flow._name = "Test Lamp"
-        flow._reauth_entry = mock_entry
-
-        with (
-            patch.object(
-                flow, "_test_connection", new_callable=AsyncMock, return_value=True
-            ),
-            patch.object(hass.config_entries, "async_update_entry") as mock_update,
-            patch.object(hass.config_entries, "async_reload", new_callable=AsyncMock),
-        ):
-            result = await flow.async_step_reauth_confirm(user_input={})
-
-        assert result["type"] == "abort"
-        assert result["reason"] == "reauth_successful"
-        mock_update.assert_called_once()
-
-    @pytest.mark.asyncio
-    async def test_reauth_confirm_failure_shows_error(
-        self, hass: HomeAssistant
-    ) -> None:
-        """Test reauth confirm shows error on failure."""
-        from custom_components.beurer_daylight_lamps.config_flow import BeurerConfigFlow
-
-        flow = BeurerConfigFlow()
-        flow.hass = hass
-        flow._name = "Test Lamp"
-
-        with patch.object(
-            flow, "_test_connection", new_callable=AsyncMock, return_value=False
-        ):
-            result = await flow.async_step_reauth_confirm(user_input={})
-
-        assert result["type"] == "form"
-        assert result["errors"]["base"] == "cannot_connect"
-
-
-class TestAsyncStepReconfigure:
-    """Tests for reconfigure flow."""
-
-    @pytest.mark.asyncio
-    async def test_reconfigure_no_input_shows_form(self, hass: HomeAssistant) -> None:
-        """Test reconfigure shows form when no input."""
-        from custom_components.beurer_daylight_lamps.config_flow import BeurerConfigFlow
-
-        mock_entry = MagicMock()
-        mock_entry.data = {CONF_MAC: "AA:BB:CC:DD:EE:FF", CONF_NAME: "Old Name"}
-
-        flow = BeurerConfigFlow()
-        flow.hass = hass
-        flow.context = {"entry_id": "test_id"}
-
-        with patch.object(
-            hass.config_entries, "async_get_entry", return_value=mock_entry
-        ):
-            result = await flow.async_step_reconfigure(user_input=None)
-
-        assert result["type"] == "form"
-        assert result["step_id"] == "reconfigure"
-        assert flow._mac == "AA:BB:CC:DD:EE:FF"
-        assert flow._name == "Old Name"
-
-    @pytest.mark.asyncio
-    async def test_reconfigure_with_input_updates_name(
-        self, hass: HomeAssistant
-    ) -> None:
-        """Test reconfigure updates name from input."""
-        from custom_components.beurer_daylight_lamps.config_flow import BeurerConfigFlow
-
-        mock_entry = MagicMock()
-        mock_entry.data = {CONF_MAC: "AA:BB:CC:DD:EE:FF", CONF_NAME: "Old Name"}
-
-        flow = BeurerConfigFlow()
-        flow.hass = hass
-        flow.context = {"entry_id": "test_id"}
-        flow._reconfigure_entry = mock_entry
-
-        with (
-            patch.object(
-                hass.config_entries, "async_get_entry", return_value=mock_entry
-            ),
-            patch.object(
-                flow, "async_step_validate", new_callable=AsyncMock, return_value={}
-            ),
-        ):
-            await flow.async_step_reconfigure(user_input={CONF_NAME: "New Name"})
-
-        assert flow._name == "New Name"
 
 
 class TestTestConnectionWithServiceInfo:
@@ -1440,3 +1261,36 @@ class TestOptionsFlowDefaultTherapyUser:
 
         assert result2["type"] == "create_entry"
         assert result2["data"][CONF_DEFAULT_THERAPY_USER] == "person.michael"
+
+
+MAC = "AA:BB:CC:DD:EE:01"
+
+
+async def test_reconfigure_renames_lamp(hass: HomeAssistant, setup_lamp) -> None:
+    """Reconfigure a running lamp: new name, flicker check, entry reloaded."""
+    from custom_components.beurer_daylight_lamps.config_flow import BeurerConfigFlow
+
+    entry = await setup_lamp(MAC)
+    result = await entry.start_reconfigure_flow(hass)
+    assert result["step_id"] == "reconfigure"
+    assert result["description_placeholders"] == {"mac": MAC}
+
+    with patch.object(
+        BeurerConfigFlow, "_test_connection", AsyncMock(return_value=True)
+    ):
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {CONF_NAME: "Bedroom"}
+        )
+        assert result["step_id"] == "validate"
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"flicker": True}
+        )
+    await hass.async_block_till_done()
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reconfigure_successful"
+    # Translated by Home Assistant itself, so strings.json needs no copy
+    assert result["translation_domain"] == "homeassistant"
+    assert entry.data == {CONF_MAC: MAC, CONF_NAME: "Bedroom"}
+    assert entry.state is config_entries.ConfigEntryState.LOADED
+    assert entry.runtime_data.instance.name == "Bedroom"

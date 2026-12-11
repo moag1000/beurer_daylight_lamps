@@ -97,7 +97,6 @@ class BeurerConfigFlow(ConfigFlow, domain=DOMAIN):
         self._discovery_info: BluetoothServiceInfoBleak | None = None
         self._ble_device: BLEDevice | None = None
         self._rssi: int | None = None
-        self._reauth_entry: ConfigEntry | None = None
         self._reconfigure_entry: ConfigEntry | None = None
         self._discovered_devices: dict[str, BluetoothServiceInfoBleak] = {}
 
@@ -287,17 +286,11 @@ class BeurerConfigFlow(ConfigFlow, domain=DOMAIN):
             if user_input.get("flicker"):
                 # Handle reconfigure
                 if self._reconfigure_entry:
-                    self.hass.config_entries.async_update_entry(
+                    # The entry's update listener reloads the lamp
+                    return self.async_update_and_abort(
                         self._reconfigure_entry,
-                        data={
-                            CONF_MAC: self._mac,
-                            CONF_NAME: self._name,
-                        },
+                        data={CONF_MAC: self._mac, CONF_NAME: self._name},
                     )
-                    await self.hass.config_entries.async_reload(
-                        self._reconfigure_entry.entry_id
-                    )
-                    return self.async_abort(reason="reconfigure_successful")
 
                 return self.async_create_entry(
                     title=self._name or "Beurer Lamp",
@@ -348,49 +341,11 @@ class BeurerConfigFlow(ConfigFlow, domain=DOMAIN):
             errors=errors,
         )
 
-    async def async_step_reauth(self, entry_data: dict[str, Any]) -> ConfigFlowResult:
-        """Handle reauthorization request."""
-        self._reauth_entry = self.hass.config_entries.async_get_entry(
-            self.context["entry_id"]
-        )
-        self._mac = entry_data.get(CONF_MAC)
-        self._name = entry_data.get(CONF_NAME)
-        return await self.async_step_reauth_confirm()
-
-    async def async_step_reauth_confirm(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
-        """Handle reauth confirmation."""
-        errors: dict[str, str] = {}
-
-        if user_input is not None:
-            success = await self._test_connection()
-            if success and self._reauth_entry:
-                self.hass.config_entries.async_update_entry(
-                    self._reauth_entry,
-                    data={
-                        CONF_MAC: self._mac,
-                        CONF_NAME: self._name,
-                    },
-                )
-                await self.hass.config_entries.async_reload(self._reauth_entry.entry_id)
-                return self.async_abort(reason="reauth_successful")
-            errors["base"] = "cannot_connect"
-
-        return self.async_show_form(
-            step_id="reauth_confirm",
-            data_schema=vol.Schema({}),
-            errors=errors,
-            description_placeholders={"name": self._name or "Unknown"},
-        )
-
     async def async_step_reconfigure(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Handle reconfiguration."""
-        self._reconfigure_entry = self.hass.config_entries.async_get_entry(
-            self.context["entry_id"]
-        )
+        self._reconfigure_entry = self._get_reconfigure_entry()
         if (
             self._reconfigure_entry
             and self._reconfigure_entry.data.get(CONF_ENTRY_TYPE)

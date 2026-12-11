@@ -69,10 +69,6 @@
                     "name": "Ein Anzeigename für die Lampe in Home Assistant."
                 }
             },
-            "reauth_confirm": {
-                "title": "Erneut verbinden",
-                "description": "Die Verbindung zu **{name}** wurde unterbrochen. Klicken Sie auf Absenden um erneut zu verbinden."
-            },
             "reconfigure": {
                 "title": "Lampe neu konfigurieren",
                 "description": "Ändern Sie die Einstellungen für **{mac}**.",
@@ -92,10 +88,7 @@
         },
         "abort": {
             "already_configured": "Gerät bereits konfiguriert",
-            "cannot_validate": "Verbindung konnte nicht validiert werden",
             "cannot_connect": "Verbindung zur Lampe fehlgeschlagen",
-            "reauth_successful": "Erneute Verbindung erfolgreich",
-            "reconfigure_successful": "Neukonfiguration erfolgreich",
             "hub_not_reconfigurable": "Der Therapie-Hub hat keine Einstellungen. Er wird mit den Lampen angelegt und entfernt."
         }
     },

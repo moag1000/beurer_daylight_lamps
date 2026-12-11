@@ -69,10 +69,6 @@
                     "name": "A friendly name for the lamp in Home Assistant."
                 }
             },
-            "reauth_confirm": {
-                "title": "Reconnect to lamp",
-                "description": "The connection to **{name}** was lost. Click submit to reconnect."
-            },
             "reconfigure": {
                 "title": "Reconfigure lamp",
                 "description": "Change the settings for **{mac}**.",
@@ -92,10 +88,7 @@
         },
         "abort": {
             "already_configured": "Device is already configured",
-            "cannot_validate": "Could not validate connection",
             "cannot_connect": "Failed to connect to lamp",
-            "reauth_successful": "Reconnection successful",
-            "reconfigure_successful": "Reconfiguration successful",
             "hub_not_reconfigurable": "The Therapy Hub has nothing to configure. It is created and removed together with the lamps."
         }
     },

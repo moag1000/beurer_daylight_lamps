@@ -82,7 +82,8 @@ rules:
     status: done
     comment: PARALLEL_UPDATES set on every platform (0 for read-only, 1 for BLE writes).
   reauthentication-flow:
-    status: done
+    status: exempt
+    comment: Bluetooth lamps have no credentials to renew.
   test-coverage:
     status: done
     comment: Line coverage is reported by CI.
