@@ -259,6 +259,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: BeurerConfigEntry) -> bo
 
     LOGGER.debug("Device %s initial availability: %s", mac_address, rssi)
 
+    # Older versions could leave this issue behind; it has no fix flow anymore
     ir.async_delete_issue(hass, DOMAIN, f"device_not_found_{entry.entry_id}")
 
     instance = _create_instance(

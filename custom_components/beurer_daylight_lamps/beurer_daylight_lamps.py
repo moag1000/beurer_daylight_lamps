@@ -40,6 +40,7 @@ from bleak_retry_connector import (
     establish_connection,
 )
 from homeassistant.components import bluetooth
+from homeassistant.components.bluetooth import BluetoothReachabilityIntent
 from homeassistant.components.light import ColorMode  # type: ignore[attr-defined]
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.helpers import device_registry as dr
@@ -2858,23 +2859,35 @@ class BeurerInstance:
             self._start_watchdog()
         except BleakNotFoundError as err:
             LOGGER.warning(
-                "Beurer %s not in range or not advertising: %s", self._mac, err
+                "Beurer %s not in range or not advertising: %s (Bluetooth: %s)",
+                self._mac,
+                err,
+                self.reachability(),
             )
             self._clear_adapter_full_issue()
         except BleakOutOfConnectionSlotsError as err:
             LOGGER.error(
-                "BLE adapter at connection-slot capacity for %s: %s",
+                "BLE adapter at connection-slot capacity for %s: %s (Bluetooth: %s)",
                 self._mac,
                 err,
+                self.reachability(),
             )
-            self._raise_adapter_full_issue(err)
+            self._raise_adapter_full_issue()
         except BleakAbortedError as err:
             LOGGER.warning(
-                "Connection to %s aborted by device or adapter: %s", self._mac, err
+                "Connection to %s aborted by device or adapter: %s (Bluetooth: %s)",
+                self._mac,
+                err,
+                self.reachability(),
             )
             self._clear_adapter_full_issue()
         except BleakConnectionError as err:
-            LOGGER.error("Connection to %s failed: %s", self._mac, err)
+            LOGGER.error(
+                "Connection to %s failed: %s (Bluetooth: %s)",
+                self._mac,
+                err,
+                self.reachability(),
+            )
             self._clear_adapter_full_issue()
         except (BleakError, TimeoutError, OSError, BeurerError) as err:
             # Known-transient ESPHome failures are logged at WARNING so they
@@ -2883,11 +2896,12 @@ class BeurerInstance:
             transient = _is_transient_gatt_error(err)
             level_log = LOGGER.warning if transient else LOGGER.error
             level_log(
-                "%s connecting to %s: %s (type: %s)",
+                "%s connecting to %s: %s (type: %s, Bluetooth: %s)",
                 "Transient error" if transient else "Error",
                 self._mac,
                 err,
                 type(err).__name__,
+                self.reachability(),
             )
         else:
             self._clear_adapter_full_issue()
@@ -2949,7 +2963,19 @@ class BeurerInstance:
         """Return repair issue id for adapter-full state for this device."""
         return f"adapter_full_{self._mac.replace(':', '').lower()}"
 
-    def _raise_adapter_full_issue(self, err: BleakOutOfConnectionSlotsError) -> None:
+    def reachability(self) -> str:
+        """Explain which Bluetooth paths can reach the lamp (for logs and issues).
+
+        Home Assistant lists the scanners that see the lamp, whether they can
+        connect, their free slots and recent failures. Only for display.
+        """
+        if self._hass is None:
+            return "unknown"
+        return bluetooth.async_address_reachability_diagnostics(
+            self._hass, self._mac, BluetoothReachabilityIntent.CONNECTION
+        )
+
+    def _raise_adapter_full_issue(self) -> None:
         """Create a repair issue when the BLE adapter is out of slots."""
         if not self._hass:
             return
@@ -2961,7 +2987,10 @@ class BeurerInstance:
             is_persistent=False,
             severity=ir.IssueSeverity.ERROR,
             translation_key="adapter_full",
-            translation_placeholders={"mac": self._mac, "error": str(err)},
+            translation_placeholders={
+                "mac": self._mac,
+                "reachability": self.reachability(),
+            },
         )
 
     def _clear_adapter_full_issue(self) -> None:

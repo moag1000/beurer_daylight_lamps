@@ -134,7 +134,13 @@ class TestConnect:
     @pytest.fixture(autouse=True)
     def no_bluetooth_stack(self):
         """No scanner has seen the lamp: connect() keeps its cached device."""
-        with patch(f"{M}.bluetooth.async_ble_device_from_address", return_value=None):
+        with (
+            patch(f"{M}.bluetooth.async_ble_device_from_address", return_value=None),
+            patch(
+                f"{M}.bluetooth.async_address_reachability_diagnostics",
+                return_value="1 scanner, no free slots",
+            ),
+        ):
             yield
 
     async def test_already_connected(self) -> None:
@@ -229,7 +235,10 @@ class TestConnect:
             ),
         ):
             assert not await inst.connect()
-        assert issues.async_get_issue(DOMAIN, "adapter_full_aabbccddeeff")
+        issue = issues.async_get_issue(DOMAIN, "adapter_full_aabbccddeeff")
+        assert issue.translation_placeholders["reachability"] == (
+            "1 scanner, no free slots"
+        )
         with (
             patch(
                 f"{M}.establish_connection", new=AsyncMock(return_value=gatt_client())
@@ -245,7 +254,7 @@ class TestConnect:
 
     def test_issue_helpers_without_hass(self) -> None:
         inst = make_instance()
-        inst._raise_adapter_full_issue(BleakOutOfConnectionSlotsError("x"))
+        inst._raise_adapter_full_issue()
         inst._clear_adapter_full_issue()
         inst._update_signal_issue()
         assert inst._device_display_name() == "AA:BB:CC:DD:EE:FF"

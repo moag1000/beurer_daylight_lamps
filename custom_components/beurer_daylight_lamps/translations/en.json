@@ -118,17 +118,6 @@
         }
     },
     "issues": {
-        "device_not_found": {
-            "title": "Could not find {name}",
-            "fix_flow": {
-                "step": {
-                    "confirm": {
-                        "title": "Device not found",
-                        "description": "The Beurer lamp **{name}** ({mac}) could not be found.\n\nPlease ensure:\n- The lamp is powered on\n- Bluetooth is enabled on your Home Assistant host\n- The lamp is within Bluetooth range\n\nClick submit to retry the connection."
-                    }
-                }
-            }
-        },
         "initialization_failed": {
             "title": "Failed to initialize {name}",
             "fix_flow": {
@@ -153,7 +142,7 @@
                 "step": {
                     "confirm": {
                         "title": "BLE adapter out of connection slots",
-                        "description": "Home Assistant could not connect to the Beurer lamp at **{mac}** because the active Bluetooth adapter has reached its concurrent-connection limit.\n\nTypical causes:\n- Many BLE devices already connected to the same adapter (BlueZ default cap is around 7).\n- A stale connection that was not released.\n\nWhat to do:\n- Reduce the number of simultaneously connected BLE devices, or\n- Add an ESPHome Bluetooth proxy (Shelly proxies cannot connect) so the lamp can use a different adapter, or\n- Restart the Bluetooth host.\n\nError reported: `{error}`\n\nClick submit once the situation is resolved to dismiss this issue."
+                        "description": "Home Assistant could not connect to the Beurer lamp at **{mac}** because the active Bluetooth adapter has reached its concurrent-connection limit.\n\nTypical causes:\n- Many BLE devices already connected to the same adapter (BlueZ default cap is around 7).\n- A stale connection that was not released.\n\nWhat to do:\n- Reduce the number of simultaneously connected BLE devices, or\n- Add an ESPHome Bluetooth proxy (Shelly proxies cannot connect) so the lamp can use a different adapter, or\n- Restart the Bluetooth host.\n\nBluetooth paths to the lamp: `{reachability}`\n\nClick submit once the situation is resolved to dismiss this issue."
                     }
                 }
             }

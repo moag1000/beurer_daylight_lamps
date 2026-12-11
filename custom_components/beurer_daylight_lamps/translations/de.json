@@ -118,17 +118,6 @@
         }
     },
     "issues": {
-        "device_not_found": {
-            "title": "{name} konnte nicht gefunden werden",
-            "fix_flow": {
-                "step": {
-                    "confirm": {
-                        "title": "Gerät nicht gefunden",
-                        "description": "Die Beurer Lampe **{name}** ({mac}) konnte nicht gefunden werden.\n\nBitte stellen Sie sicher:\n- Die Lampe ist eingeschaltet\n- Bluetooth ist auf Ihrem Home Assistant Host aktiviert\n- Die Lampe ist in Bluetooth-Reichweite\n\nKlicken Sie auf Absenden um die Verbindung erneut zu versuchen."
-                    }
-                }
-            }
-        },
         "initialization_failed": {
             "title": "Initialisierung von {name} fehlgeschlagen",
             "fix_flow": {
@@ -153,7 +142,7 @@
                 "step": {
                     "confirm": {
                         "title": "BLE-Adapter hat keine freien Verbindungsslots",
-                        "description": "Home Assistant konnte die Beurer Lampe an **{mac}** nicht verbinden, weil der aktive Bluetooth-Adapter sein Limit gleichzeitiger Verbindungen erreicht hat.\n\nTypische Ursachen:\n- Viele BLE-Geräte sind bereits am selben Adapter verbunden (BlueZ-Standard ca. 7).\n- Eine alte Verbindung wurde nicht freigegeben.\n\nLösungsmöglichkeiten:\n- Anzahl gleichzeitig verbundener BLE-Geräte reduzieren, oder\n- ESPHome-Bluetooth-Proxy hinzufügen (Shelly-Proxys können sich nicht verbinden), damit die Lampe einen anderen Adapter nutzt, oder\n- Bluetooth-Stack neu starten.\n\nGemeldeter Fehler: `{error}`\n\nKlicken Sie auf Absenden, sobald das Problem behoben ist, um diese Meldung zu schließen."
+                        "description": "Home Assistant konnte die Beurer Lampe an **{mac}** nicht verbinden, weil der aktive Bluetooth-Adapter sein Limit gleichzeitiger Verbindungen erreicht hat.\n\nTypische Ursachen:\n- Viele BLE-Geräte sind bereits am selben Adapter verbunden (BlueZ-Standard ca. 7).\n- Eine alte Verbindung wurde nicht freigegeben.\n\nLösungsmöglichkeiten:\n- Anzahl gleichzeitig verbundener BLE-Geräte reduzieren, oder\n- ESPHome-Bluetooth-Proxy hinzufügen (Shelly-Proxys können sich nicht verbinden), damit die Lampe einen anderen Adapter nutzt, oder\n- Bluetooth-Stack neu starten.\n\nBluetooth-Wege zur Lampe: `{reachability}`\n\nKlicken Sie auf Absenden, sobald das Problem behoben ist, um diese Meldung zu schließen."
                     }
                 }
             }

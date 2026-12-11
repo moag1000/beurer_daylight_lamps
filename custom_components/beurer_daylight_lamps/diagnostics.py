@@ -87,6 +87,8 @@ async def async_get_config_entry_diagnostics(
             "write_uuid": instance.write_uuid,
             "read_uuid": instance.read_uuid,
             "last_seen": last_seen_str,
+            # Scanners that see the lamp, connectable or not, slots, failures
+            "bluetooth_paths": instance.reachability(),
         },
         "therapy_tracking": therapy_info,
         "simulation": simulation_info,
