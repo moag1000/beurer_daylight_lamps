@@ -124,16 +124,6 @@ def test_light_available(mock_coordinator: MagicMock) -> None:
     assert light.available is False
 
 
-def test_light_device_info(mock_coordinator: MagicMock) -> None:
-    """Test device info generation."""
-    light = BeurerLight(mock_coordinator, "TL100", "entry_id")
-    device_info = light.device_info
-
-    assert device_info["manufacturer"] == "Beurer"
-    assert device_info["model"] == "TL100 Daylight Therapy Lamp"
-    assert device_info["name"] == "TL100"
-
-
 @pytest.mark.asyncio
 async def test_turn_on_no_params(mock_coordinator: MagicMock) -> None:
     """Test turn on without parameters."""

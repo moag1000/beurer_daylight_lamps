@@ -17,18 +17,14 @@ from homeassistant.const import (
 )
 from homeassistant.core import callback
 from homeassistant.helpers.device_registry import (
-    CONNECTION_BLUETOOTH,
-    DeviceInfo,
     format_mac,
 )
 from homeassistant.helpers.entity import EntityCategory  # type: ignore[attr-defined]
 from homeassistant.helpers.event import async_track_state_added_domain
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 
 from .config_flow import CONF_THERAPY_GOAL, DEFAULT_THERAPY_GOAL
-from .const import DOMAIN, VERSION, detect_model
-from .coordinator import BeurerDataUpdateCoordinator
+from .entity import BeurerEntity
 from .therapy_hub import (
     goal_progress_for,
     hub_device_info,
@@ -47,6 +43,7 @@ if TYPE_CHECKING:
     from homeassistant.helpers.entity_platform import AddEntitiesCallback
     from homeassistant.helpers.event import EventStateChangedData
 
+    from .coordinator import BeurerDataUpdateCoordinator
     from .data import BeurerConfigEntry
 
 SENSOR_DESCRIPTIONS: tuple[SensorEntityDescription, ...] = (
@@ -232,10 +229,8 @@ async def async_setup_entry(
     async_add_entities(entities)
 
 
-class BeurerSensor(CoordinatorEntity[BeurerDataUpdateCoordinator], SensorEntity):
+class BeurerSensor(BeurerEntity, SensorEntity):
     """Representation of a Beurer sensor."""
-
-    _attr_has_entity_name = True
 
     # Prevent high-frequency diagnostic data from bloating the database
     # RSSI changes with every BLE advertisement (multiple times per second)
@@ -248,9 +243,7 @@ class BeurerSensor(CoordinatorEntity[BeurerDataUpdateCoordinator], SensorEntity)
         description: SensorEntityDescription,
     ) -> None:
         """Initialize the sensor."""
-        super().__init__(coordinator)
-        self._instance = coordinator.instance
-        self._device_name = device_name
+        super().__init__(coordinator, device_name)
         self.entity_description = description
         self._attr_unique_id = f"{format_mac(self._instance.mac)}_{description.key}"
 
@@ -275,19 +268,6 @@ class BeurerSensor(CoordinatorEntity[BeurerDataUpdateCoordinator], SensorEntity)
         """
         return self._instance.available
 
-    @property
-    def device_info(self) -> DeviceInfo:
-        """Return device info."""
-        mac = format_mac(self._instance.mac)
-        return DeviceInfo(
-            identifiers={(DOMAIN, mac)},
-            name=self._device_name,
-            manufacturer="Beurer",
-            model=detect_model(self._device_name),
-            sw_version=VERSION,
-            connections={(CONNECTION_BLUETOOTH, mac)},
-        )
-
 
 class BeurerSimulationProgressSensor(BeurerSensor):
     """Progress of a running sunrise or sunset simulation (0 when idle)."""
@@ -303,14 +283,12 @@ class BeurerSimulationProgressSensor(BeurerSensor):
         return {"simulation": self._instance.sunrise_simulation.kind or "none"}
 
 
-class BeurerTherapySensor(CoordinatorEntity[BeurerDataUpdateCoordinator], SensorEntity):
+class BeurerTherapySensor(BeurerEntity, SensorEntity):
     """Sensor for tracking light exposure.
 
     NOTE: This is a lifestyle/wellness feature for personal tracking.
     It is NOT a medical device and should not be used for medical purposes.
     """
-
-    _attr_has_entity_name = True
 
     def __init__(
         self,
@@ -319,9 +297,7 @@ class BeurerTherapySensor(CoordinatorEntity[BeurerDataUpdateCoordinator], Sensor
         description: SensorEntityDescription,
     ) -> None:
         """Initialize the therapy sensor."""
-        super().__init__(coordinator)
-        self._instance = coordinator.instance
-        self._device_name = device_name
+        super().__init__(coordinator, device_name)
         self.entity_description = description
         self._attr_unique_id = f"{format_mac(self._instance.mac)}_{description.key}"
 
@@ -342,23 +318,8 @@ class BeurerTherapySensor(CoordinatorEntity[BeurerDataUpdateCoordinator], Sensor
         """Return True if entity is available."""
         return True  # Always available as tracking persists
 
-    @property
-    def device_info(self) -> DeviceInfo:
-        """Return device info."""
-        mac = format_mac(self._instance.mac)
-        return DeviceInfo(
-            identifiers={(DOMAIN, mac)},
-            name=self._device_name,
-            manufacturer="Beurer",
-            model=detect_model(self._device_name),
-            sw_version=VERSION,
-            connections={(CONNECTION_BLUETOOTH, mac)},
-        )
 
-
-class BeurerConnectionHealthSensor(
-    CoordinatorEntity[BeurerDataUpdateCoordinator], SensorEntity
-):
+class BeurerConnectionHealthSensor(BeurerEntity, SensorEntity):
     """Sensor for monitoring connection health metrics.
 
     Provides diagnostic information about BLE connection stability:
@@ -366,8 +327,6 @@ class BeurerConnectionHealthSensor(
     - Command success rate: Percentage of successful BLE commands
     - Connection uptime: Seconds since current connection established
     """
-
-    _attr_has_entity_name = True
 
     # Prevent high-frequency updates from bloating the database
     _unrecorded_attributes = frozenset({"total_commands"})
@@ -379,9 +338,7 @@ class BeurerConnectionHealthSensor(
         description: SensorEntityDescription,
     ) -> None:
         """Initialize the connection health sensor."""
-        super().__init__(coordinator)
-        self._instance = coordinator.instance
-        self._device_name = device_name
+        super().__init__(coordinator, device_name)
         self.entity_description = description
         self._attr_unique_id = f"{format_mac(self._instance.mac)}_{description.key}"
 
@@ -409,19 +366,6 @@ class BeurerConnectionHealthSensor(
         """Return True if entity is available."""
         # These metrics are always available (they track from startup)
         return True
-
-    @property
-    def device_info(self) -> DeviceInfo:
-        """Return device info."""
-        mac = format_mac(self._instance.mac)
-        return DeviceInfo(
-            identifiers={(DOMAIN, mac)},
-            name=self._device_name,
-            manufacturer="Beurer",
-            model=detect_model(self._device_name),
-            sw_version=VERSION,
-            connections={(CONNECTION_BLUETOOTH, mac)},
-        )
 
 
 class BeurerPersonTherapySensor(SensorEntity):

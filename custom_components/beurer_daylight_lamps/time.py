@@ -7,19 +7,17 @@ from typing import TYPE_CHECKING
 
 from homeassistant.components.time import TimeEntity
 from homeassistant.helpers.device_registry import (
-    CONNECTION_BLUETOOTH,
-    DeviceInfo,
     format_mac,
 )
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN, LOGGER, VERSION, detect_model
-from .coordinator import BeurerDataUpdateCoordinator
+from .const import LOGGER
+from .entity import BeurerEntity
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
     from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
+    from .coordinator import BeurerDataUpdateCoordinator
     from .data import BeurerConfigEntry
     from .wl90 import AlarmItem
 
@@ -45,10 +43,8 @@ async def async_setup_entry(
     )
 
 
-class BeurerAlarmTime(CoordinatorEntity[BeurerDataUpdateCoordinator], TimeEntity):
+class BeurerAlarmTime(BeurerEntity, TimeEntity):
     """Wake-up time of one alarm slot."""
-
-    _attr_has_entity_name = True
 
     def __init__(
         self,
@@ -57,9 +53,7 @@ class BeurerAlarmTime(CoordinatorEntity[BeurerDataUpdateCoordinator], TimeEntity
         slot: int,
     ) -> None:
         """Initialize the alarm time entity."""
-        super().__init__(coordinator)
-        self._instance = coordinator.instance
-        self._device_name = device_name
+        super().__init__(coordinator, device_name)
         self._slot = slot
         self._attr_translation_key = f"alarm_{slot + 1}_time"
         self._attr_unique_id = f"{format_mac(self._instance.mac)}_alarm_{slot + 1}_time"
@@ -102,16 +96,3 @@ class BeurerAlarmTime(CoordinatorEntity[BeurerDataUpdateCoordinator], TimeEntity
         )
         await wl.sync_alarm(self._slot, alarm)
         self.async_write_ha_state()
-
-    @property
-    def device_info(self) -> DeviceInfo:
-        """Return device info."""
-        mac = format_mac(self._instance.mac)
-        return DeviceInfo(
-            identifiers={(DOMAIN, mac)},
-            name=self._device_name,
-            manufacturer="Beurer",
-            model=detect_model(self._device_name),
-            sw_version=VERSION,
-            connections={(CONNECTION_BLUETOOTH, mac)},
-        )

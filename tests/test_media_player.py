@@ -84,9 +84,6 @@ class TestRadioPlayer:
             "sleep_timer_minutes": 0,
         }
         assert player.available
-        info = player.device_info
-        assert info["manufacturer"] == "Beurer"
-        assert info["name"] == "WL90_1234"
 
     def test_idle_and_unavailable(self, coordinator: MagicMock) -> None:
         player = BeurerRadioPlayer(coordinator, "WL90")
@@ -153,7 +150,6 @@ class TestMusicPlayer:
             "sleep_timer_minutes": 0,
         }
         assert player.available
-        assert player.device_info["model"]
         coordinator.instance.wl90.music.is_on = True
         assert player.state == MediaPlayerState.PLAYING
         coordinator.instance.available = False

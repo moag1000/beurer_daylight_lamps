@@ -379,41 +379,6 @@ class TestBeurerTherapyUserSelectRestoreState:
 class TestBeurerTherapyUserSelectDeviceInfo:
     """Test device info for BeurerTherapyUserSelect."""
 
-    def test_device_info_manufacturer_is_beurer(
-        self,
-        mock_coordinator: MagicMock,
-        mock_hass_no_persons: MagicMock,
-        mock_entry: MagicMock,
-    ) -> None:
-        """Device info manufacturer is Beurer."""
-        from custom_components.beurer_daylight_lamps.select import (
-            BeurerTherapyUserSelect,
-        )
-
-        entity = BeurerTherapyUserSelect(
-            mock_hass_no_persons, mock_coordinator, "Test Lamp", mock_entry
-        )
-        info = entity.device_info
-        assert info["manufacturer"] == "Beurer"
-
-    def test_device_info_identifiers_use_domain(
-        self,
-        mock_coordinator: MagicMock,
-        mock_hass_no_persons: MagicMock,
-        mock_entry: MagicMock,
-    ) -> None:
-        """Device info identifiers use the integration domain."""
-        from custom_components.beurer_daylight_lamps.select import (
-            BeurerTherapyUserSelect,
-        )
-
-        entity = BeurerTherapyUserSelect(
-            mock_hass_no_persons, mock_coordinator, "Test Lamp", mock_entry
-        )
-        info = entity.device_info
-        identifier_domains = {i[0] for i in info["identifiers"]}
-        assert DOMAIN in identifier_domains
-
 
 class TestBeurerTherapyUserSelectAvailability:
     """Test that BeurerTherapyUserSelect is always available."""

@@ -105,17 +105,6 @@ class TestBeurerBrightnessNumber:
         mock_coordinator.instance.available = False
         assert number.available is False
 
-    def test_device_info(self, mock_coordinator: MagicMock) -> None:
-        """Test device_info returns correct values."""
-        description = next(
-            d for d in NUMBER_DESCRIPTIONS if d.key == "white_brightness"
-        )
-        number = BeurerBrightnessNumber(mock_coordinator, "TL100 Test", description)
-
-        device_info = number.device_info
-        assert device_info["manufacturer"] == "Beurer"
-        assert device_info["name"] == "TL100 Test"
-
     @pytest.mark.asyncio
     async def test_async_set_native_value_white(
         self, mock_coordinator: MagicMock
@@ -207,14 +196,6 @@ class TestBeurerTimerNumber:
 
         assert timer.available is False
 
-    def test_device_info(self, mock_coordinator: MagicMock) -> None:
-        """Test device_info returns correct values."""
-        timer = BeurerTimerNumber(mock_coordinator, "TL100 Test")
-
-        device_info = timer.device_info
-        assert device_info["manufacturer"] == "Beurer"
-        assert device_info["name"] == "TL100 Test"
-
     @pytest.mark.asyncio
     async def test_async_set_native_value_success(
         self, mock_coordinator: MagicMock
@@ -292,14 +273,6 @@ class TestBeurerTherapyGoalNumber:
         goal = BeurerTherapyGoalNumber(mock_coordinator, "Test Lamp")
 
         assert goal.available is True
-
-    def test_device_info(self, mock_coordinator: MagicMock) -> None:
-        """Test device_info returns correct values."""
-        goal = BeurerTherapyGoalNumber(mock_coordinator, "TL100 Test")
-
-        device_info = goal.device_info
-        assert device_info["manufacturer"] == "Beurer"
-        assert device_info["name"] == "TL100 Test"
 
     @pytest.mark.asyncio
     async def test_async_set_native_value(self, mock_coordinator: MagicMock) -> None:

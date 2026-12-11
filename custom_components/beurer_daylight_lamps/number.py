@@ -14,19 +14,17 @@ from homeassistant.components.number import (
 from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfTime
 from homeassistant.core import callback
 from homeassistant.helpers.device_registry import (
-    CONNECTION_BLUETOOTH,
-    DeviceInfo,
     format_mac,
 )
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN, LOGGER, VERSION, detect_model
-from .coordinator import BeurerDataUpdateCoordinator
+from .const import LOGGER
+from .entity import BeurerEntity
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
     from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
+    from .coordinator import BeurerDataUpdateCoordinator
     from .data import BeurerConfigEntry
 
 # WL90-specific number descriptions
@@ -103,12 +101,9 @@ async def async_setup_entry(
     async_add_entities(entities)
 
 
-class BeurerBrightnessNumber(
-    CoordinatorEntity[BeurerDataUpdateCoordinator], NumberEntity
-):
+class BeurerBrightnessNumber(BeurerEntity, NumberEntity):
     """Representation of a Beurer brightness number."""
 
-    _attr_has_entity_name = True
     _attr_mode = NumberMode.SLIDER
 
     def __init__(
@@ -118,9 +113,7 @@ class BeurerBrightnessNumber(
         description: NumberEntityDescription,
     ) -> None:
         """Initialize the number."""
-        super().__init__(coordinator)
-        self._instance = coordinator.instance
-        self._device_name = device_name
+        super().__init__(coordinator, device_name)
         self.entity_description = description
         self._attr_unique_id = f"{format_mac(self._instance.mac)}_{description.key}"
 
@@ -142,19 +135,6 @@ class BeurerBrightnessNumber(
         """Return True if entity is available."""
         return self._instance.available
 
-    @property
-    def device_info(self) -> DeviceInfo:
-        """Return device info."""
-        mac = format_mac(self._instance.mac)
-        return DeviceInfo(
-            identifiers={(DOMAIN, mac)},
-            name=self._device_name,
-            manufacturer="Beurer",
-            model=detect_model(self._device_name),
-            sw_version=VERSION,
-            connections={(CONNECTION_BLUETOOTH, mac)},
-        )
-
     async def async_set_native_value(self, value: float) -> None:
         """Set the brightness value."""
         # Convert from 0-100 to 0-255
@@ -172,14 +152,13 @@ class BeurerBrightnessNumber(
             await self._instance.set_color_brightness(brightness)
 
 
-class BeurerTimerNumber(CoordinatorEntity[BeurerDataUpdateCoordinator], NumberEntity):
+class BeurerTimerNumber(BeurerEntity, NumberEntity):
     """Representation of a Beurer timer number.
 
     Timer works in both White and RGB mode.
     Note: Timer is automatically cancelled when switching modes.
     """
 
-    _attr_has_entity_name = True
     _attr_mode = NumberMode.SLIDER
     _attr_native_min_value = 0
     _attr_native_max_value = 120
@@ -194,9 +173,7 @@ class BeurerTimerNumber(CoordinatorEntity[BeurerDataUpdateCoordinator], NumberEn
         device_name: str,
     ) -> None:
         """Initialize the timer number."""
-        super().__init__(coordinator)
-        self._instance = coordinator.instance
-        self._device_name = device_name
+        super().__init__(coordinator, device_name)
         self._attr_unique_id = f"{format_mac(self._instance.mac)}_timer"
 
     @property
@@ -210,19 +187,6 @@ class BeurerTimerNumber(CoordinatorEntity[BeurerDataUpdateCoordinator], NumberEn
     def available(self) -> bool:
         """Return True when device is available."""
         return self._instance.available
-
-    @property
-    def device_info(self) -> DeviceInfo:
-        """Return device info."""
-        mac = format_mac(self._instance.mac)
-        return DeviceInfo(
-            identifiers={(DOMAIN, mac)},
-            name=self._device_name,
-            manufacturer="Beurer",
-            model=detect_model(self._device_name),
-            sw_version=VERSION,
-            connections={(CONNECTION_BLUETOOTH, mac)},
-        )
 
     async def async_set_native_value(self, value: float) -> None:
         """Set the timer value in minutes.
@@ -257,16 +221,13 @@ class BeurerTimerNumber(CoordinatorEntity[BeurerDataUpdateCoordinator], NumberEn
         LOGGER.info("Timer set to %d minutes", minutes)
 
 
-class BeurerTherapyGoalNumber(
-    CoordinatorEntity[BeurerDataUpdateCoordinator], NumberEntity
-):
+class BeurerTherapyGoalNumber(BeurerEntity, NumberEntity):
     """Configurable daily light exposure goal.
 
     This is a lifestyle/wellness feature for personal tracking, NOT a medical device.
     The goal represents the desired daily bright light exposure for general wellbeing.
     """
 
-    _attr_has_entity_name = True
     _attr_mode = NumberMode.SLIDER
     _attr_native_min_value = 5
     _attr_native_max_value = 120
@@ -281,9 +242,7 @@ class BeurerTherapyGoalNumber(
         device_name: str,
     ) -> None:
         """Initialize the therapy goal number."""
-        super().__init__(coordinator)
-        self._instance = coordinator.instance
-        self._device_name = device_name
+        super().__init__(coordinator, device_name)
         self._attr_unique_id = f"{format_mac(self._instance.mac)}_therapy_goal"
 
     @property
@@ -296,19 +255,6 @@ class BeurerTherapyGoalNumber(
         """Return True if entity is available."""
         return True  # Always available as it's a configuration
 
-    @property
-    def device_info(self) -> DeviceInfo:
-        """Return device info."""
-        mac = format_mac(self._instance.mac)
-        return DeviceInfo(
-            identifiers={(DOMAIN, mac)},
-            name=self._device_name,
-            manufacturer="Beurer",
-            model=detect_model(self._device_name),
-            sw_version=VERSION,
-            connections={(CONNECTION_BLUETOOTH, mac)},
-        )
-
     async def async_set_native_value(self, value: float) -> None:
         """Set the daily therapy goal in minutes."""
         minutes = int(value)
@@ -316,14 +262,13 @@ class BeurerTherapyGoalNumber(
         self._instance.set_therapy_daily_goal(minutes)
 
 
-class BeurerWL90Number(CoordinatorEntity[BeurerDataUpdateCoordinator], NumberEntity):
+class BeurerWL90Number(BeurerEntity, NumberEntity):
     """Number entity for WL90-specific volume controls.
 
     Only created for WL90 devices. Provides direct volume sliders
     for FM Radio and Bluetooth Speaker.
     """
 
-    _attr_has_entity_name = True
     _attr_mode = NumberMode.SLIDER
 
     def __init__(
@@ -333,9 +278,7 @@ class BeurerWL90Number(CoordinatorEntity[BeurerDataUpdateCoordinator], NumberEnt
         description: NumberEntityDescription,
     ) -> None:
         """Initialize the WL90 number."""
-        super().__init__(coordinator)
-        self._instance = coordinator.instance
-        self._device_name = device_name
+        super().__init__(coordinator, device_name)
         self.entity_description = description
         self._attr_unique_id = f"{format_mac(self._instance.mac)}_{description.key}"
 
@@ -356,19 +299,6 @@ class BeurerWL90Number(CoordinatorEntity[BeurerDataUpdateCoordinator], NumberEnt
         """Return True if entity is available."""
         return self._instance.available
 
-    @property
-    def device_info(self) -> DeviceInfo:
-        """Return device info."""
-        mac = format_mac(self._instance.mac)
-        return DeviceInfo(
-            identifiers={(DOMAIN, mac)},
-            name=self._device_name,
-            manufacturer="Beurer",
-            model=detect_model(self._device_name),
-            sw_version=VERSION,
-            connections={(CONNECTION_BLUETOOTH, mac)},
-        )
-
     async def async_set_native_value(self, value: float) -> None:
         """Set the volume value."""
         vol = int(value)
@@ -381,12 +311,9 @@ class BeurerWL90Number(CoordinatorEntity[BeurerDataUpdateCoordinator], NumberEnt
             await wl90.set_music_volume(vol)
 
 
-class BeurerSimulationDurationNumber(
-    CoordinatorEntity[BeurerDataUpdateCoordinator], RestoreNumber
-):
+class BeurerSimulationDurationNumber(BeurerEntity, RestoreNumber):
     """Duration used by the "Start sunrise" / "Start sunset" buttons."""
 
-    _attr_has_entity_name = True
     _attr_mode = NumberMode.BOX
     _attr_native_min_value = 1
     _attr_native_max_value = 60
@@ -398,9 +325,7 @@ class BeurerSimulationDurationNumber(
         self, coordinator: BeurerDataUpdateCoordinator, device_name: str, key: str
     ) -> None:
         """Initialize the duration number."""
-        super().__init__(coordinator)
-        self._instance = coordinator.instance
-        self._device_name = device_name
+        super().__init__(coordinator, device_name)
         self._key = key
         self._attr_translation_key = key
         self._attr_unique_id = f"{format_mac(self._instance.mac)}_{key}"
@@ -441,16 +366,3 @@ class BeurerSimulationDurationNumber(
         """Set the duration."""
         setattr(self._instance.simulation_settings, self._setting, int(value))
         self.async_write_ha_state()
-
-    @property
-    def device_info(self) -> DeviceInfo:
-        """Return device info."""
-        mac = format_mac(self._instance.mac)
-        return DeviceInfo(
-            identifiers={(DOMAIN, mac)},
-            name=self._device_name,
-            manufacturer="Beurer",
-            model=detect_model(self._device_name),
-            sw_version=VERSION,
-            connections={(CONNECTION_BLUETOOTH, mac)},
-        )

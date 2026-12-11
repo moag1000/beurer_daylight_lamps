@@ -14,7 +14,6 @@ from custom_components.beurer_daylight_lamps.exceptions import (
 from custom_components.beurer_daylight_lamps.sensor import (
     CONNECTION_HEALTH_SENSOR_DESCRIPTIONS,
     SENSOR_DESCRIPTIONS,
-    THERAPY_SENSOR_DESCRIPTIONS,
     BeurerConnectionHealthSensor,
     BeurerSensor,
     BeurerTherapySensor,
@@ -57,7 +56,6 @@ class TestDeviceSwitch:
         assert sw.is_on is True
         assert sw.available
         assert sw.unique_id == "aa:bb:cc:dd:ee:ff_feedback_sound"
-        assert sw.device_info["manufacturer"] == "Beurer"
         await sw.async_turn_on()
         coordinator.instance.set_feedback.assert_awaited_with(True)  # noqa: FBT003
         await sw.async_turn_off()
@@ -109,7 +107,6 @@ class TestAlarmSwitch:
         assert attrs["time"] == "06:05"
         assert attrs["slot"] == 0
         assert attrs["days"] == ["Mon", "Tue", "Wed", "Thu", "Fri"]
-        assert sw.device_info["name"] == "WL90"
 
     async def test_lost_command_keeps_alarm_state(self, coordinator: MagicMock) -> None:
         """The switch must not show an alarm the lamp never received."""
@@ -161,13 +158,6 @@ class TestSensors:
         assert health.native_value is None
         assert health.extra_state_attributes is None
 
-    def test_therapy_device_info(self, coordinator: MagicMock) -> None:
-        sensor = BeurerTherapySensor(
-            coordinator, "TL100", _desc(THERAPY_SENSOR_DESCRIPTIONS, "therapy_today")
-        )
-        assert sensor.available
-        assert sensor.device_info["name"] == "TL100"
-
     def test_health(self, coordinator: MagicMock) -> None:
         inst = coordinator.instance
         inst.reconnect_count = 3
@@ -179,7 +169,6 @@ class TestSensors:
             sensor = BeurerConnectionHealthSensor(coordinator, "TL100", desc)
             values[desc.key] = sensor.native_value
             assert sensor.available
-            assert sensor.device_info["manufacturer"] == "Beurer"
         assert values == {
             "reconnect_count": 3,
             "command_success_rate": 97,

@@ -19,19 +19,16 @@ from homeassistant.components.media_player import (  # type: ignore[attr-defined
     MediaType,
 )
 from homeassistant.helpers.device_registry import (
-    CONNECTION_BLUETOOTH,
-    DeviceInfo,
     format_mac,
 )
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN, VERSION, detect_model
-from .coordinator import BeurerDataUpdateCoordinator
+from .entity import BeurerEntity
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
     from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
+    from .coordinator import BeurerDataUpdateCoordinator
     from .data import BeurerConfigEntry
 
 
@@ -62,12 +59,9 @@ async def async_setup_entry(
     async_add_entities(entities)
 
 
-class BeurerRadioPlayer(
-    CoordinatorEntity[BeurerDataUpdateCoordinator], MediaPlayerEntity
-):
+class BeurerRadioPlayer(BeurerEntity, MediaPlayerEntity):
     """FM Radio media player for WL90."""
 
-    _attr_has_entity_name = True
     _attr_translation_key = "fm_radio"
     _attr_device_class = MediaPlayerDeviceClass.RECEIVER
     _attr_supported_features = (
@@ -85,9 +79,7 @@ class BeurerRadioPlayer(
         device_name: str,
     ) -> None:
         """Initialize the radio player."""
-        super().__init__(coordinator)
-        self._instance = coordinator.instance
-        self._device_name = device_name
+        super().__init__(coordinator, device_name)
         self._attr_unique_id = f"{format_mac(self._instance.mac)}_radio"
 
     @property
@@ -139,19 +131,6 @@ class BeurerRadioPlayer(
         """Return True if entity is available."""
         return self._instance.available
 
-    @property
-    def device_info(self) -> DeviceInfo:
-        """Return device info."""
-        mac = format_mac(self._instance.mac)
-        return DeviceInfo(
-            identifiers={(DOMAIN, mac)},
-            name=self._device_name,
-            manufacturer="Beurer",
-            model=detect_model(self._device_name),
-            sw_version=VERSION,
-            connections={(CONNECTION_BLUETOOTH, mac)},
-        )
-
     async def async_turn_on(self) -> None:
         """Turn on the radio."""
         wl90 = self._instance.wl90
@@ -197,12 +176,9 @@ class BeurerRadioPlayer(
             await wl90.radio_seek(0)
 
 
-class BeurerMusicPlayer(
-    CoordinatorEntity[BeurerDataUpdateCoordinator], MediaPlayerEntity
-):
+class BeurerMusicPlayer(BeurerEntity, MediaPlayerEntity):
     """Bluetooth Speaker media player for WL90."""
 
-    _attr_has_entity_name = True
     _attr_translation_key = "bt_speaker"
     _attr_device_class = MediaPlayerDeviceClass.SPEAKER
     _attr_supported_features = (
@@ -218,9 +194,7 @@ class BeurerMusicPlayer(
         device_name: str,
     ) -> None:
         """Initialize the music player."""
-        super().__init__(coordinator)
-        self._instance = coordinator.instance
-        self._device_name = device_name
+        super().__init__(coordinator, device_name)
         self._attr_unique_id = f"{format_mac(self._instance.mac)}_music"
 
     @property
@@ -256,19 +230,6 @@ class BeurerMusicPlayer(
     def available(self) -> bool:
         """Return True if entity is available."""
         return self._instance.available
-
-    @property
-    def device_info(self) -> DeviceInfo:
-        """Return device info."""
-        mac = format_mac(self._instance.mac)
-        return DeviceInfo(
-            identifiers={(DOMAIN, mac)},
-            name=self._device_name,
-            manufacturer="Beurer",
-            model=detect_model(self._device_name),
-            sw_version=VERSION,
-            connections={(CONNECTION_BLUETOOTH, mac)},
-        )
 
     async def async_turn_on(self) -> None:
         """Turn on the speaker."""

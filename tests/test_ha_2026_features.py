@@ -84,7 +84,6 @@ def test_event_entity_setup() -> None:
     assert entity.unique_id == "aa:bb:cc:dd:ee:ff_lamp_event"
     assert entity.event_types == LAMP_EVENT_TYPES
     assert entity.translation_key == "lamp_event"
-    assert entity.device_info["identifiers"] == {(DOMAIN, "aa:bb:cc:dd:ee:ff")}
 
 
 async def test_event_entity_records_events() -> None:

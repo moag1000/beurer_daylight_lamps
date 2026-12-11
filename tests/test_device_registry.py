@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
 
 from custom_components.beurer_daylight_lamps.const import (
@@ -13,6 +14,25 @@ from custom_components.beurer_daylight_lamps.const import (
 from custom_components.beurer_daylight_lamps.therapy_hub import is_hub_entry
 
 MAC = "AA:BB:CC:DD:EE:01"
+
+
+async def test_all_entities_on_one_lamp_device(hass: HomeAssistant, setup_lamp) -> None:
+    """Every entity of a lamp belongs to the one device of that lamp."""
+    entry = await setup_lamp(MAC, "WL90")
+    lamp = dr.async_get(hass).async_get_device_by_identifier(
+        (DOMAIN, dr.format_mac(MAC)), entry.entry_id
+    )
+    assert lamp.manufacturer == "Beurer"
+    assert lamp.name == "WL90"
+    assert lamp.model == "WL90 Wake-up Light"
+    assert (dr.CONNECTION_BLUETOOTH, dr.format_mac(MAC)) in lamp.connections
+
+    entities = er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
+    assert len(entities) > 30
+    assert {entity.device_id for entity in entities} == {lamp.id}
+    assert dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id) == [
+        lamp
+    ]
 
 
 async def _remove(hass: HomeAssistant, ws_client, device_id: str, entry_id: str):

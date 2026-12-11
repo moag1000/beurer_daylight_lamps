@@ -12,12 +12,11 @@ from typing import TYPE_CHECKING, Any
 from homeassistant.components.event import EventEntity
 from homeassistant.core import callback
 from homeassistant.helpers.device_registry import (
-    CONNECTION_BLUETOOTH,
-    DeviceInfo,
     format_mac,
 )
 
-from .const import DOMAIN, LAMP_EVENT_TYPES, VERSION, detect_model
+from .const import LAMP_EVENT_TYPES
+from .entity import lamp_device_info
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -52,8 +51,8 @@ class BeurerLampEvent(EventEntity):
     def __init__(self, instance: BeurerInstance, device_name: str) -> None:
         """Initialize the event entity."""
         self._instance = instance
-        self._device_name = device_name
         self._attr_unique_id = f"{format_mac(instance.mac)}_lamp_event"
+        self._attr_device_info = lamp_device_info(instance.mac, device_name)
 
     @callback
     def async_entity_id_changed(self, old_entity_id: str) -> None:
@@ -69,16 +68,3 @@ class BeurerLampEvent(EventEntity):
         """Record a lamp event."""
         self._trigger_event(event_type, data)
         self.async_write_ha_state()
-
-    @property
-    def device_info(self) -> DeviceInfo:
-        """Return device info."""
-        mac = format_mac(self._instance.mac)
-        return DeviceInfo(
-            identifiers={(DOMAIN, mac)},
-            name=self._device_name,
-            manufacturer="Beurer",
-            model=detect_model(self._device_name),
-            sw_version=VERSION,
-            connections={(CONNECTION_BLUETOOTH, mac)},
-        )

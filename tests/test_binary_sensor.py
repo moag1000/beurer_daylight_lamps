@@ -156,17 +156,6 @@ class TestBeurerBinarySensor:
 
         assert sensor.available is True
 
-    def test_device_info(self, mock_coordinator: MagicMock) -> None:
-        """Test device info is returned correctly."""
-        description = next(
-            d for d in BINARY_SENSOR_DESCRIPTIONS if d.key == "connected"
-        )
-        sensor = BeurerBinarySensor(mock_coordinator, "TL100 Test", description)
-
-        device_info = sensor.device_info
-        assert device_info["manufacturer"] == "Beurer"
-        assert device_info["name"] == "TL100 Test"
-
     def test_has_entity_name(self, mock_coordinator: MagicMock) -> None:
         """Test has_entity_name is True."""
         description = next(
@@ -256,21 +245,6 @@ class TestBeurerTherapyBinarySensor:
         sensor = BeurerTherapyBinarySensor(mock_coordinator, "Test Lamp", description)
 
         assert sensor.available is True
-
-    def test_device_info(self, mock_coordinator: MagicMock) -> None:
-        """Test device info is returned correctly."""
-        description = next(
-            d
-            for d in THERAPY_BINARY_SENSOR_DESCRIPTIONS
-            if d.key == "therapy_goal_reached"
-        )
-        sensor = BeurerTherapyBinarySensor(
-            mock_coordinator, "TL100 Therapy", description
-        )
-
-        device_info = sensor.device_info
-        assert device_info["manufacturer"] == "Beurer"
-        assert device_info["name"] == "TL100 Therapy"
 
     def test_has_entity_name(self, mock_coordinator: MagicMock) -> None:
         """Test has_entity_name is True."""

@@ -92,16 +92,6 @@ class TestBeurerEffectSelect:
         await select.async_select_option("Rainbow")
         mock_coordinator.instance.set_effect.assert_called_once_with("Rainbow")
 
-    def test_device_info(self, mock_coordinator: MagicMock) -> None:
-        """Test device info."""
-        select = BeurerEffectSelect(
-            mock_coordinator, "Test Lamp", SELECT_DESCRIPTIONS[0]
-        )
-        info = select.device_info
-
-        assert info is not None
-        assert info["manufacturer"] == "Beurer"
-
 
 # === async_setup_entry Tests ===
 
