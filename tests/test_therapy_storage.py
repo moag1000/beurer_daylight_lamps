@@ -6,7 +6,6 @@ from datetime import UTC, datetime, timedelta
 from unittest.mock import MagicMock
 
 from custom_components.beurer_daylight_lamps import (
-    _async_options_updated,
     _async_setup_therapy_storage,
     _therapy_store,
     async_remove_entry,
@@ -129,22 +128,16 @@ async def test_options_goal_used_on_first_start(hass) -> None:
     assert instance.therapy_tracker.daily_goal_minutes == 45
 
 
-async def test_options_update_applies_goal(hass) -> None:
-    """Changing the goal in the options updates the lamp."""
-    instance = MagicMock()
-    instance.therapy_daily_goal = 30
-    entry = MagicMock(
-        options={"therapy_goal": 40},
-        runtime_data=MagicMock(instance=instance),
-    )
+async def test_options_update_applies_goal_without_reload(hass, setup_lamp) -> None:
+    """A new daily goal in the options reaches the running lamp, no reload."""
+    entry = await setup_lamp("AA:BB:CC:DD:EE:01")
+    instance = entry.runtime_data.instance
 
-    await _async_options_updated(hass, entry)
-    instance.set_therapy_daily_goal.assert_called_once_with(40)
+    hass.config_entries.async_update_entry(entry, options={"therapy_goal": 40})
+    await hass.async_block_till_done()
 
-    instance.set_therapy_daily_goal.reset_mock()
-    instance.therapy_daily_goal = 40
-    await _async_options_updated(hass, entry)
-    instance.set_therapy_daily_goal.assert_not_called()
+    assert entry.runtime_data.instance is instance
+    assert instance.therapy_daily_goal == 40
 
 
 async def test_today_uses_local_day(hass, freezer) -> None:

@@ -34,7 +34,15 @@ from homeassistant.helpers.selector import (
 )
 
 from .beurer_daylight_lamps import BeurerInstance
-from .const import CONF_DEFAULT_THERAPY_USER, DEVICE_NAME_PREFIXES, DOMAIN, LOGGER
+from .const import (
+    CONF_DEFAULT_THERAPY_USER,
+    CONF_ENTRY_TYPE,
+    DEVICE_NAME_PREFIXES,
+    DOMAIN,
+    ENTRY_TYPE_THERAPY_HUB,
+    LOGGER,
+    THERAPY_HUB_IDENTIFIER,
+)
 from .exceptions import BeurerError
 
 if TYPE_CHECKING:
@@ -64,6 +72,23 @@ class BeurerConfigFlow(ConfigFlow, domain=DOMAIN):
         """Create the options flow."""
         return BeurerOptionsFlowHandler()
 
+    @classmethod
+    @callback
+    def async_supports_options_flow(cls, config_entry: ConfigEntry) -> bool:
+        """Return True for lamps; the Therapy Hub has no options."""
+        return config_entry.data.get(CONF_ENTRY_TYPE) != ENTRY_TYPE_THERAPY_HUB
+
+    async def async_step_system(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Create the Therapy Hub entry (started by the first lamp's setup)."""
+        await self.async_set_unique_id(THERAPY_HUB_IDENTIFIER)
+        self._abort_if_unique_id_configured()
+        return self.async_create_entry(
+            title="Beurer Therapy Hub",
+            data={CONF_ENTRY_TYPE: ENTRY_TYPE_THERAPY_HUB},
+        )
+
     def __init__(self) -> None:
         """Initialize the config flow."""
         self._mac: str | None = None
@@ -72,7 +97,6 @@ class BeurerConfigFlow(ConfigFlow, domain=DOMAIN):
         self._discovery_info: BluetoothServiceInfoBleak | None = None
         self._ble_device: BLEDevice | None = None
         self._rssi: int | None = None
-        self._reauth_entry: ConfigEntry | None = None
         self._reconfigure_entry: ConfigEntry | None = None
         self._discovered_devices: dict[str, BluetoothServiceInfoBleak] = {}
 
@@ -120,6 +144,37 @@ class BeurerConfigFlow(ConfigFlow, domain=DOMAIN):
             description_placeholders={"name": self._name or "Unknown"},
         )
 
+    @callback
+    def _async_collect_lamps(self) -> None:
+        """Collect the unconfigured lamps Home Assistant's scanners have seen.
+
+        A lamp seen by a connectable scanner is preferred over the same lamp
+        seen only by a passive one.
+        """
+        configured_macs = self._async_current_ids(include_ignore=False)
+        self._discovered_devices = {}
+        self._device_connectable = {}
+        for connectable in (True, False):
+            for info in async_discovered_service_info(
+                self.hass, connectable=connectable
+            ):
+                if (
+                    info.address in self._discovered_devices
+                    or not info.name
+                    or not info.name.lower().startswith(DEVICE_NAME_PREFIXES)
+                    or format_mac(info.address) in configured_macs
+                ):
+                    continue
+                LOGGER.debug(
+                    "Found Beurer device: %s (%s) RSSI: %s, connectable: %s",
+                    info.name,
+                    info.address,
+                    info.rssi,
+                    connectable,
+                )
+                self._discovered_devices[info.address] = info
+                self._device_connectable[info.address] = connectable
+
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
@@ -149,53 +204,12 @@ class BeurerConfigFlow(ConfigFlow, domain=DOMAIN):
 
             return await self.async_step_validate()
 
-        # Use Home Assistant's Bluetooth stack instead of custom BLE scan
-        # This is more efficient as HA already continuously scans for devices
-        configured_macs = self._async_current_ids(include_ignore=False)
-
-        # Get both connectable and non-connectable devices
-        # IMPORTANT: We prefer connectable devices as they can actually be connected
-        discovered_connectable = list(
-            async_discovered_service_info(self.hass, connectable=True)
-        )
-        discovered_non_connectable = list(
-            async_discovered_service_info(self.hass, connectable=False)
-        )
-
-        # Combine both lists (use dict to deduplicate by address)
-        # PREFER connectable version if both exist
-        all_discovered: dict[str, tuple[BluetoothServiceInfoBleak, bool]] = {}
-        for info in discovered_connectable:
-            all_discovered[info.address] = (info, True)  # (info, is_connectable)
-        for info in discovered_non_connectable:
-            if info.address not in all_discovered:
-                all_discovered[info.address] = (info, False)
-
-        LOGGER.debug(
-            "Found %d connectable and %d non-connectable devices, %d total unique",
-            len(discovered_connectable),
-            len(discovered_non_connectable),
-            len(all_discovered),
-        )
-
-        # Filter for Beurer TL devices by name prefix and cache them
-        self._discovered_devices = {}
-        self._device_connectable = {}  # Track if device is connectable
-        for info, is_connectable in all_discovered.values():
-            if (
-                info.name
-                and info.name.lower().startswith(DEVICE_NAME_PREFIXES)
-                and format_mac(info.address) not in configured_macs
-            ):
-                LOGGER.debug(
-                    "Found Beurer device: %s (%s) RSSI: %s, connectable: %s",
-                    info.name,
-                    info.address,
-                    info.rssi,
-                    is_connectable,
-                )
-                self._discovered_devices[info.address] = info
-                self._device_connectable[info.address] = is_connectable
+        self._async_collect_lamps()
+        if not self._discovered_devices:
+            # A lamp that advertises rarely may not be in the passive history
+            # yet: ask every scanner for a short active sweep, then look again.
+            await bluetooth.async_request_active_scan(self.hass)
+            self._async_collect_lamps()
 
         if not self._discovered_devices:
             return await self.async_step_manual()
@@ -206,9 +220,9 @@ class BeurerConfigFlow(ConfigFlow, domain=DOMAIN):
             is_conn = self._device_connectable.get(addr, True)
             name = info.name or addr
             rssi_str = f" ({info.rssi} dBm)" if info.rssi else ""
-            # Note: Even "non-connectable" devices may work via ESPHome proxy
+            # Seen only by a passive scanner (e.g. Shelly): cannot connect now
             if not is_conn:
-                device_options[addr] = f"{name}{rssi_str} (via Proxy)"
+                device_options[addr] = f"{name}{rssi_str} (not connectable)"
             else:
                 device_options[addr] = f"{name}{rssi_str}"
         device_options[MANUAL_MAC] = "Enter MAC manually"
@@ -272,17 +286,11 @@ class BeurerConfigFlow(ConfigFlow, domain=DOMAIN):
             if user_input.get("flicker"):
                 # Handle reconfigure
                 if self._reconfigure_entry:
-                    self.hass.config_entries.async_update_entry(
+                    # The entry's update listener reloads the lamp
+                    return self.async_update_and_abort(
                         self._reconfigure_entry,
-                        data={
-                            CONF_MAC: self._mac,
-                            CONF_NAME: self._name,
-                        },
+                        data={CONF_MAC: self._mac, CONF_NAME: self._name},
                     )
-                    await self.hass.config_entries.async_reload(
-                        self._reconfigure_entry.entry_id
-                    )
-                    return self.async_abort(reason="reconfigure_successful")
 
                 return self.async_create_entry(
                     title=self._name or "Beurer Lamp",
@@ -333,49 +341,17 @@ class BeurerConfigFlow(ConfigFlow, domain=DOMAIN):
             errors=errors,
         )
 
-    async def async_step_reauth(self, entry_data: dict[str, Any]) -> ConfigFlowResult:
-        """Handle reauthorization request."""
-        self._reauth_entry = self.hass.config_entries.async_get_entry(
-            self.context["entry_id"]
-        )
-        self._mac = entry_data.get(CONF_MAC)
-        self._name = entry_data.get(CONF_NAME)
-        return await self.async_step_reauth_confirm()
-
-    async def async_step_reauth_confirm(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
-        """Handle reauth confirmation."""
-        errors: dict[str, str] = {}
-
-        if user_input is not None:
-            success = await self._test_connection()
-            if success and self._reauth_entry:
-                self.hass.config_entries.async_update_entry(
-                    self._reauth_entry,
-                    data={
-                        CONF_MAC: self._mac,
-                        CONF_NAME: self._name,
-                    },
-                )
-                await self.hass.config_entries.async_reload(self._reauth_entry.entry_id)
-                return self.async_abort(reason="reauth_successful")
-            errors["base"] = "cannot_connect"
-
-        return self.async_show_form(
-            step_id="reauth_confirm",
-            data_schema=vol.Schema({}),
-            errors=errors,
-            description_placeholders={"name": self._name or "Unknown"},
-        )
-
     async def async_step_reconfigure(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Handle reconfiguration."""
-        self._reconfigure_entry = self.hass.config_entries.async_get_entry(
-            self.context["entry_id"]
-        )
+        self._reconfigure_entry = self._get_reconfigure_entry()
+        if (
+            self._reconfigure_entry
+            and self._reconfigure_entry.data.get(CONF_ENTRY_TYPE)
+            == ENTRY_TYPE_THERAPY_HUB
+        ):
+            return self.async_abort(reason="hub_not_reconfigurable")
         if self._reconfigure_entry:
             self._mac = self._reconfigure_entry.data.get(CONF_MAC)
             self._name = self._reconfigure_entry.data.get(CONF_NAME)

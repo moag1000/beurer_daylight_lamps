@@ -12,21 +12,19 @@ from homeassistant.core import callback
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import (
-    CONNECTION_BLUETOOTH,
-    DeviceInfo,
     format_mac,
 )
 from homeassistant.helpers.restore_state import RestoreEntity
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .config_flow import CONF_ADAPTIVE_LIGHTING_DEFAULT, DEFAULT_ADAPTIVE_LIGHTING
-from .const import DOMAIN, LOGGER, VERSION, detect_model
-from .coordinator import BeurerDataUpdateCoordinator
+from .const import DOMAIN, LOGGER
+from .entity import BeurerEntity
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
     from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
+    from .coordinator import BeurerDataUpdateCoordinator
     from .data import BeurerConfigEntry
 
 SWITCH_DESCRIPTIONS = [
@@ -107,9 +105,7 @@ async def async_setup_entry(
     async_add_entities(entities)
 
 
-class BeurerAdaptiveLightingSwitch(
-    CoordinatorEntity[BeurerDataUpdateCoordinator], SwitchEntity, RestoreEntity
-):
+class BeurerAdaptiveLightingSwitch(BeurerEntity, SwitchEntity, RestoreEntity):
     """Let the Adaptive Lighting integration (HACS) adjust this lamp, or not.
 
     Adaptive Lighting must leave the lamp alone while this switch is off, an
@@ -117,8 +113,6 @@ class BeurerAdaptiveLightingSwitch(
     ``adaptive_lighting.set_manual_control`` and hands the lamp back when
     none of that applies any more.
     """
-
-    _attr_has_entity_name: bool = True
 
     def __init__(
         self,
@@ -128,10 +122,8 @@ class BeurerAdaptiveLightingSwitch(
         description: SwitchEntityDescription,
     ) -> None:
         """Initialize the switch."""
-        super().__init__(coordinator)
-        self._instance = coordinator.instance
+        super().__init__(coordinator, name)
         self._entry_id = entry_id
-        self._device_name = name
         self.entity_description = description
         self._attr_unique_id = f"{format_mac(self._instance.mac)}_{description.key}"
         self._is_on: bool = True  # Default: Adaptive Lighting enabled
@@ -140,6 +132,10 @@ class BeurerAdaptiveLightingSwitch(
         # False when Adaptive Lighting already had the lamp on manual control
         # (e.g. the user changed it) before this switch blocked it
         self._release_on_unblock = True
+
+    @callback
+    def async_entity_id_changed(self, old_entity_id: str) -> None:
+        """Change the entity ID in place: nothing here depends on it."""
 
     async def async_added_to_hass(self) -> None:
         """Run when entity about to be added to hass."""
@@ -170,19 +166,6 @@ class BeurerAdaptiveLightingSwitch(
     def is_on(self) -> bool:
         """Return True if Adaptive Lighting is enabled."""
         return self._is_on
-
-    @property
-    def device_info(self) -> DeviceInfo:
-        """Return device info for device registry."""
-        mac = format_mac(self._instance.mac)
-        return DeviceInfo(
-            identifiers={(DOMAIN, mac)},
-            name=self._device_name,
-            manufacturer="Beurer",
-            model=detect_model(self._device_name),
-            sw_version=VERSION,
-            connections={(CONNECTION_BLUETOOTH, mac)},
-        )
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
@@ -283,7 +266,7 @@ class BeurerAdaptiveLightingSwitch(
         )
 
 
-class BeurerDeviceSwitch(CoordinatorEntity[BeurerDataUpdateCoordinator], SwitchEntity):
+class BeurerDeviceSwitch(BeurerEntity, SwitchEntity):
     """Switch for device hardware settings (feedback sound, fade).
 
     These control actual device firmware settings discovered from
@@ -293,8 +276,6 @@ class BeurerDeviceSwitch(CoordinatorEntity[BeurerDataUpdateCoordinator], SwitchE
     - Fade: Smooth brightness transitions instead of instant changes
     """
 
-    _attr_has_entity_name: bool = True
-
     def __init__(
         self,
         coordinator: BeurerDataUpdateCoordinator,
@@ -302,9 +283,7 @@ class BeurerDeviceSwitch(CoordinatorEntity[BeurerDataUpdateCoordinator], SwitchE
         description: SwitchEntityDescription,
     ) -> None:
         """Initialize the device switch."""
-        super().__init__(coordinator)
-        self._instance = coordinator.instance
-        self._device_name = name
+        super().__init__(coordinator, name)
         self.entity_description = description
         self._attr_unique_id = f"{format_mac(self._instance.mac)}_{description.key}"
 
@@ -322,19 +301,6 @@ class BeurerDeviceSwitch(CoordinatorEntity[BeurerDataUpdateCoordinator], SwitchE
             return self._instance.fade_enabled
         return None
 
-    @property
-    def device_info(self) -> DeviceInfo:
-        """Return device info for device registry."""
-        mac = format_mac(self._instance.mac)
-        return DeviceInfo(
-            identifiers={(DOMAIN, mac)},
-            name=self._device_name,
-            manufacturer="Beurer",
-            model=detect_model(self._device_name),
-            sw_version=VERSION,
-            connections={(CONNECTION_BLUETOOTH, mac)},
-        )
-
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Enable the device setting."""
         if self.entity_description.key == "feedback_sound":
@@ -350,10 +316,8 @@ class BeurerDeviceSwitch(CoordinatorEntity[BeurerDataUpdateCoordinator], SwitchE
             await self._instance.set_fade(False)
 
 
-class BeurerAlarmSwitch(CoordinatorEntity[BeurerDataUpdateCoordinator], SwitchEntity):
+class BeurerAlarmSwitch(BeurerEntity, SwitchEntity):
     """Switch for enabling or disabling an alarm slot on WL75/WL90 lamps."""
-
-    _attr_has_entity_name: bool = True
 
     def __init__(
         self,
@@ -362,9 +326,7 @@ class BeurerAlarmSwitch(CoordinatorEntity[BeurerDataUpdateCoordinator], SwitchEn
         slot: int,
     ) -> None:
         """Initialize the alarm switch."""
-        super().__init__(coordinator)
-        self._instance = coordinator.instance
-        self._device_name = name
+        super().__init__(coordinator, name)
         self._slot = slot
         self._attr_translation_key = f"alarm_{slot + 1}"
         self._attr_unique_id = f"{format_mac(self._instance.mac)}_alarm_{slot + 1}"
@@ -421,16 +383,3 @@ class BeurerAlarmSwitch(CoordinatorEntity[BeurerDataUpdateCoordinator], SwitchEn
             "sunrise_time": alarm.sunrise_time,
             "sunrise_brightness": alarm.sunrise_brightness,
         }
-
-    @property
-    def device_info(self) -> DeviceInfo:
-        """Return device info for device registry."""
-        mac = format_mac(self._instance.mac)
-        return DeviceInfo(
-            identifiers={(DOMAIN, mac)},
-            name=self._device_name,
-            manufacturer="Beurer",
-            model=detect_model(self._device_name),
-            sw_version=VERSION,
-            connections={(CONNECTION_BLUETOOTH, mac)},
-        )

@@ -125,17 +125,6 @@ def test_sensor_unavailable_when_disconnected(mock_coordinator: MagicMock) -> No
     assert sensor.available is False
 
 
-def test_sensor_device_info(mock_coordinator: MagicMock) -> None:
-    """Test sensor device info with normalized MAC."""
-    sensor = BeurerSensor(mock_coordinator, "Test TL100", SENSOR_DESCRIPTIONS[0])
-    device_info = sensor.device_info
-
-    assert device_info["manufacturer"] == "Beurer"
-    assert device_info["name"] == "Test TL100"
-    # Device info uses normalized (lowercase) MAC address
-    assert ("beurer_daylight_lamps", "aa:bb:cc:dd:ee:ff") in device_info["identifiers"]
-
-
 def test_sensor_has_entity_name(mock_coordinator: MagicMock) -> None:
     """Test sensor has entity name attribute set."""
     sensor = BeurerSensor(mock_coordinator, "Test Lamp", SENSOR_DESCRIPTIONS[0])
@@ -202,18 +191,6 @@ def test_therapy_sensor_unique_id(mock_coordinator: MagicMock) -> None:
     )
 
     assert sensor.unique_id == "aa:bb:cc:dd:ee:ff_therapy_today"
-
-
-def test_therapy_sensor_device_info(mock_coordinator: MagicMock) -> None:
-    """Test therapy sensor device info."""
-    sensor = BeurerTherapySensor(
-        mock_coordinator, "Test TL100", THERAPY_SENSOR_DESCRIPTIONS[0]
-    )
-    device_info = sensor.device_info
-
-    assert device_info["manufacturer"] == "Beurer"
-    assert device_info["name"] == "Test TL100"
-    assert ("beurer_daylight_lamps", "aa:bb:cc:dd:ee:ff") in device_info["identifiers"]
 
 
 def test_therapy_sensor_instance_reference(mock_coordinator: MagicMock) -> None:

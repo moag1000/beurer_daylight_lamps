@@ -17,33 +17,29 @@ from homeassistant.components.light import (  # type: ignore[attr-defined]
     LightEntity,
     LightEntityFeature,
 )
+from homeassistant.core import callback
 from homeassistant.helpers.device_registry import (
-    CONNECTION_BLUETOOTH,
-    DeviceInfo,
     format_mac,
 )
 from homeassistant.helpers.restore_state import ExtraStoredData, RestoreEntity
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util.color import (
     color_temperature_to_rgb,
     match_max_scale,
 )
 
 from .const import (
-    DOMAIN,
     FADE_MAX_STEPS,
     FADE_STEP_SECONDS,
     LOGGER,
-    VERSION,
     WHITE_MODE_THRESHOLD_KELVIN,
-    detect_model,
 )
-from .coordinator import BeurerDataUpdateCoordinator
+from .entity import BeurerEntity
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
     from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
+    from .coordinator import BeurerDataUpdateCoordinator
     from .data import BeurerConfigEntry
 
 # Limit parallel updates to 1 per device to prevent BLE command conflicts
@@ -99,16 +95,13 @@ async def async_setup_entry(
     async_add_entities([BeurerLight(coordinator, name, entry.entry_id)])
 
 
-class BeurerLight(
-    CoordinatorEntity[BeurerDataUpdateCoordinator], RestoreEntity, LightEntity
-):
+class BeurerLight(BeurerEntity, RestoreEntity, LightEntity):
     """Representation of a Beurer Daylight Lamp.
 
     Uses RestoreEntity to persist color temperature across HA restarts,
     since color temp is simulated via RGB and not stored on the device.
     """
 
-    _attr_has_entity_name: bool = True
     _attr_name: str | None = None
     _attr_supported_color_modes: set[ColorMode] = {
         ColorMode.RGB,
@@ -131,16 +124,18 @@ class BeurerLight(
         entry_id: str,
     ) -> None:
         """Initialize the Beurer light."""
-        super().__init__(coordinator)
-        self._instance = coordinator.instance
+        super().__init__(coordinator, name)
         self._entry_id = entry_id
-        self._device_name = name
         self._attr_unique_id = format_mac(self._instance.mac)
         self._color_temp_kelvin: int | None = None  # Track color temperature
         # Software transitions: the lamp has no fade command with a duration
         self._fade_task: asyncio.Task[None] | None = None
         # Brightness before a fade-out, restored by the next plain turn_on
         self._brightness_before_fade_out: int | None = None
+
+    @callback
+    def async_entity_id_changed(self, old_entity_id: str) -> None:
+        """Change the entity ID in place: nothing here depends on it."""
 
     async def async_added_to_hass(self) -> None:
         """Run when entity about to be added to hass."""
@@ -263,19 +258,6 @@ class BeurerLight(
             return ColorMode.COLOR_TEMP
         # Otherwise report the instance's mode (RGB)
         return self._instance.color_mode
-
-    @property
-    def device_info(self) -> DeviceInfo:
-        """Return device info for device registry."""
-        mac = format_mac(self._instance.mac)
-        return DeviceInfo(
-            identifiers={(DOMAIN, mac)},
-            name=self._device_name,
-            manufacturer="Beurer",
-            model=detect_model(self._device_name),
-            sw_version=VERSION,
-            connections={(CONNECTION_BLUETOOTH, mac)},
-        )
 
     async def _handle_color_temp(
         self, kelvin: int, brightness: int | None, has_brightness: bool

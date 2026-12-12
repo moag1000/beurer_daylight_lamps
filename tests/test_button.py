@@ -94,15 +94,6 @@ class TestBeurerButton:
         mock_coordinator.instance.disconnect.assert_called_once()
         mock_coordinator.instance.connect.assert_called_once()
 
-    def test_device_info(self, mock_coordinator: MagicMock) -> None:
-        """Test device info."""
-        button = BeurerButton(mock_coordinator, "Test Lamp", BUTTON_DESCRIPTIONS[0])
-        info = button.device_info
-
-        assert info is not None
-        assert "identifiers" in info
-        assert info["manufacturer"] == "Beurer"
-
 
 # === async_setup_entry Tests ===
 

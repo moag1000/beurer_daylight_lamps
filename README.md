@@ -47,7 +47,7 @@ I heavily used claude as I did in other projects but focused on keeping it tight
 
 ### Connectivity
 - 📡 Bluetooth auto-discovery
-- 🔄 ESPHome/Shelly Bluetooth Proxy support
+- 🔄 ESPHome Bluetooth Proxy support
 - 📶 Automatic adapter switching to best signal
 - 🔗 Connection status monitoring
 
@@ -59,6 +59,7 @@ I heavily used claude as I did in other projects but focused on keeping it tight
 - **Light Exposure Tracking**: Track daily and weekly bright light exposure minutes
 - **Daily Goal Progress**: Configurable daily light exposure goal with progress sensor
 - **Goal Reached Notification**: Binary sensor for automation triggers when daily goal is met
+- **Per-person totals**: with a *therapy user* selected on the lamp, the **Beurer Therapy Hub** (an extra entry Home Assistant creates with the first lamp and removes with the last) sums each person's minutes over all lamps (*today*, *this week*, *daily goal progress*)
 
 ### Entities Created
 
@@ -231,11 +232,11 @@ target:
 
 | Component | Minimum version | Notes |
 |---|---|---|
-| Home Assistant Core | **2026.9.0** | Uses probatio (HA's validation library since 2026.9). Users on older HA should stay on v1.37.0. |
+| Home Assistant Core | **2026.10.0** | Assist tools use HA's `ToolResult` (since 2026.10). On HA 2026.9 stay on v1.40.0, on HA 2025.12 – 2026.8 on v1.37.0. |
 | Python | **3.14** | HA Core 2026.3+ requires Python 3.14. |
-| Bluetooth | HA Bluetooth integration | Built-in BLE adapter, ESPHome BT proxy, or Shelly BT proxy. |
+| Bluetooth | HA Bluetooth integration | Built-in BLE adapter or ESPHome BT proxy (active connections). Shelly BT proxies only scan passively and cannot connect to the lamp. |
 
-> **Upgrading from < 1.38.0?** Make sure your Home Assistant Core is on **2026.9.0 or newer** before installing this version. HACS will hide the update on older HA installs. Users on HA 2025.12 – 2026.8 can continue to use v1.37.0, users on HA ≤ 2025.11 v1.33.0.
+> **Upgrading?** Make sure your Home Assistant Core is on **2026.10.0 or newer** before installing this version. HACS will hide the update on older HA installs. Users on HA 2026.9 can continue to use v1.40.0, on HA 2025.12 – 2026.8 v1.37.0, on HA ≤ 2025.11 v1.33.0.
 
 ## Installation
 
@@ -297,11 +298,9 @@ Therapy minutes (last 7 days) and the daily goal are stored per lamp and survive
 
 ## Bluetooth Proxy Support
 
-This integration fully supports ESPHome and Shelly Bluetooth Proxies:
+This integration works with ESPHome Bluetooth Proxies and local adapters. Home Assistant picks the connection path for every connect: the adapter or proxy with a good signal and a free connection slot, avoiding ones that failed recently. No configuration needed - just set up your proxies in Home Assistant.
 
-- Automatically uses the proxy with the best signal
-- Seamlessly switches between adapters as signal changes
-- No configuration needed - just set up your proxies in Home Assistant
+Shelly Bluetooth proxies only scan passively: they see the lamp but cannot connect to it.
 
 ### ESP32 Bluetooth Proxy Setup (Important!)
 

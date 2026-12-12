@@ -3,26 +3,26 @@
         "connection_failed": {
             "message": "Keine Verbindung zu {name} ({mac}). Die Lampe ist eventuell außer Bluetooth-Reichweite, ausgeschaltet oder mit einem anderen Gerät verbunden."
         },
-        "command_failed": {
-            "message": "Der Befehl ist fehlgeschlagen bei: {devices}."
-        },
         "initialization_failed": {
             "message": "Initialisierung von {name} fehlgeschlagen: {error}"
         },
         "write_failed": {
             "message": "Der Befehl hat {name} nicht erreicht. Die Bluetooth-Verbindung ist abgerissen, bitte erneut versuchen."
         },
-        "no_target_entities": {
-            "message": "Für das angegebene Ziel wurde keine Beurer-Lampe gefunden. Bitte eine gültige Lampe auswählen."
-        },
         "invalid_hex_command": {
-            "message": "Ungültiger Hex-Befehl: {error}. Format z. B. 33 01 1E oder 33011E."
+            "message": "Ungültiger Hex-Befehl: {command}. Format z. B. 33 01 1E oder 33011E."
         },
         "not_supported": {
             "message": "{name} hat diese Funktion nicht."
         },
         "settings_unknown": {
             "message": "{name} hat seine aktuellen Einstellungen nicht gemeldet, daher wurde nichts geändert. Bitte erneut versuchen."
+        },
+        "not_a_beurer_light": {
+            "message": "{entity_id} ist keine Beurer-Lampe."
+        },
+        "therapy_user_select_missing": {
+            "message": "Die Lampe {entity_id} hat keine Auswahl für den Therapie-Nutzer."
         }
     },
     "config": {
@@ -69,10 +69,6 @@
                     "name": "Ein Anzeigename für die Lampe in Home Assistant."
                 }
             },
-            "reauth_confirm": {
-                "title": "Erneut verbinden",
-                "description": "Die Verbindung zu **{name}** wurde unterbrochen. Klicken Sie auf Absenden um erneut zu verbinden."
-            },
             "reconfigure": {
                 "title": "Lampe neu konfigurieren",
                 "description": "Ändern Sie die Einstellungen für **{mac}**.",
@@ -92,10 +88,8 @@
         },
         "abort": {
             "already_configured": "Gerät bereits konfiguriert",
-            "cannot_validate": "Verbindung konnte nicht validiert werden",
             "cannot_connect": "Verbindung zur Lampe fehlgeschlagen",
-            "reauth_successful": "Erneute Verbindung erfolgreich",
-            "reconfigure_successful": "Neukonfiguration erfolgreich"
+            "hub_not_reconfigurable": "Der Therapie-Hub hat keine Einstellungen. Er wird mit den Lampen angelegt und entfernt."
         }
     },
     "options": {
@@ -117,17 +111,6 @@
         }
     },
     "issues": {
-        "device_not_found": {
-            "title": "{name} konnte nicht gefunden werden",
-            "fix_flow": {
-                "step": {
-                    "confirm": {
-                        "title": "Gerät nicht gefunden",
-                        "description": "Die Beurer Lampe **{name}** ({mac}) konnte nicht gefunden werden.\n\nBitte stellen Sie sicher:\n- Die Lampe ist eingeschaltet\n- Bluetooth ist auf Ihrem Home Assistant Host aktiviert\n- Die Lampe ist in Bluetooth-Reichweite\n\nKlicken Sie auf Absenden um die Verbindung erneut zu versuchen."
-                    }
-                }
-            }
-        },
         "initialization_failed": {
             "title": "Initialisierung von {name} fehlgeschlagen",
             "fix_flow": {
@@ -152,7 +135,7 @@
                 "step": {
                     "confirm": {
                         "title": "BLE-Adapter hat keine freien Verbindungsslots",
-                        "description": "Home Assistant konnte die Beurer Lampe an **{mac}** nicht verbinden, weil der aktive Bluetooth-Adapter sein Limit gleichzeitiger Verbindungen erreicht hat.\n\nTypische Ursachen:\n- Viele BLE-Geräte sind bereits am selben Adapter verbunden (BlueZ-Standard ca. 7).\n- Eine alte Verbindung wurde nicht freigegeben.\n\nLösungsmöglichkeiten:\n- Anzahl gleichzeitig verbundener BLE-Geräte reduzieren, oder\n- ESPHome- / Shelly-Bluetooth-Proxy hinzufügen, damit die Lampe einen anderen Adapter nutzt, oder\n- Bluetooth-Stack neu starten.\n\nGemeldeter Fehler: `{error}`\n\nKlicken Sie auf Absenden, sobald das Problem behoben ist, um diese Meldung zu schließen."
+                        "description": "Home Assistant konnte die Beurer Lampe an **{mac}** nicht verbinden, weil der aktive Bluetooth-Adapter sein Limit gleichzeitiger Verbindungen erreicht hat.\n\nTypische Ursachen:\n- Viele BLE-Geräte sind bereits am selben Adapter verbunden (BlueZ-Standard ca. 7).\n- Eine alte Verbindung wurde nicht freigegeben.\n\nLösungsmöglichkeiten:\n- Anzahl gleichzeitig verbundener BLE-Geräte reduzieren, oder\n- ESPHome-Bluetooth-Proxy hinzufügen (Shelly-Proxys können sich nicht verbinden), damit die Lampe einen anderen Adapter nutzt, oder\n- Bluetooth-Stack neu starten.\n\nBluetooth-Wege zur Lampe: `{reachability}`\n\nKlicken Sie auf Absenden, sobald das Problem behoben ist, um diese Meldung zu schließen."
                     }
                 }
             }
@@ -281,6 +264,15 @@
                         }
                     }
                 }
+            },
+            "person_therapy_today": {
+                "name": "{person} Lichtexposition heute"
+            },
+            "person_therapy_week": {
+                "name": "{person} Lichtexposition diese Woche"
+            },
+            "person_therapy_progress": {
+                "name": "{person} Tagesfortschritt"
             }
         },
         "binary_sensor": {

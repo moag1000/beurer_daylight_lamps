@@ -13,6 +13,7 @@ from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.const import CONF_MAC
 
 from .const import VERSION
+from .therapy_hub import is_hub_entry, lamp_entries
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -31,6 +32,8 @@ async def async_get_config_entry_diagnostics(
     This provides comprehensive diagnostic information for troubleshooting
     device connectivity and state issues.
     """
+    if is_hub_entry(entry):
+        return {"entry_type": "therapy_hub", "lamps": len(lamp_entries(hass))}
     instance = entry.runtime_data.instance
 
     # Format timestamps as ISO strings
@@ -84,6 +87,8 @@ async def async_get_config_entry_diagnostics(
             "write_uuid": instance.write_uuid,
             "read_uuid": instance.read_uuid,
             "last_seen": last_seen_str,
+            # Scanners that see the lamp, connectable or not, slots, failures
+            "bluetooth_paths": instance.reachability(),
         },
         "therapy_tracking": therapy_info,
         "simulation": simulation_info,

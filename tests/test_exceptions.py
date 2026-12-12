@@ -33,11 +33,11 @@ ERRORS: list[BeurerError] = [
     BeurerNotSupportedError("Lamp"),
     BeurerSettingsUnknownError("Lamp"),
 ]
-# Raised as HomeAssistantError/ServiceValidationError in __init__.py
+# Raised as ServiceValidationError in services.py
 SERVICE_ERRORS = {
-    "command_failed": {"devices"},
-    "no_target_entities": set(),
-    "invalid_hex_command": {"error"},
+    "invalid_hex_command": {"command"},
+    "not_a_beurer_light": {"entity_id"},
+    "therapy_user_select_missing": {"entity_id"},
 }
 
 

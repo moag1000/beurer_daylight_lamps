@@ -6,28 +6,28 @@ import asyncio
 from typing import TYPE_CHECKING
 
 from homeassistant.components.button import ButtonEntity, ButtonEntityDescription
+from homeassistant.components.button.const import ButtonDeviceClass
 from homeassistant.helpers.device_registry import (
-    CONNECTION_BLUETOOTH,
-    DeviceInfo,
     format_mac,
 )
 from homeassistant.helpers.entity import EntityCategory  # type: ignore[attr-defined]
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN, LOGGER, VERSION, detect_model
-from .coordinator import BeurerDataUpdateCoordinator
+from .const import LOGGER
+from .entity import BeurerEntity
 from .therapy import SunriseProfile
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
     from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
+    from .coordinator import BeurerDataUpdateCoordinator
     from .data import BeurerConfigEntry
 
 BUTTON_DESCRIPTIONS: tuple[ButtonEntityDescription, ...] = (
     ButtonEntityDescription(
         key="identify",
         translation_key="identify",
+        device_class=ButtonDeviceClass.IDENTIFY,
         entity_category=EntityCategory.DIAGNOSTIC,
     ),
     ButtonEntityDescription(
@@ -67,10 +67,8 @@ async def async_setup_entry(
     async_add_entities(entities)
 
 
-class BeurerButton(CoordinatorEntity[BeurerDataUpdateCoordinator], ButtonEntity):
+class BeurerButton(BeurerEntity, ButtonEntity):
     """Representation of a Beurer button."""
-
-    _attr_has_entity_name = True
 
     def __init__(
         self,
@@ -79,9 +77,7 @@ class BeurerButton(CoordinatorEntity[BeurerDataUpdateCoordinator], ButtonEntity)
         description: ButtonEntityDescription,
     ) -> None:
         """Initialize the button."""
-        super().__init__(coordinator)
-        self._instance = coordinator.instance
-        self._device_name = device_name
+        super().__init__(coordinator, device_name)
         self.entity_description = description
         self._attr_unique_id = f"{format_mac(self._instance.mac)}_{description.key}"
 
@@ -92,19 +88,6 @@ class BeurerButton(CoordinatorEntity[BeurerDataUpdateCoordinator], ButtonEntity)
         if self.entity_description.key == "reconnect":
             return True
         return self._instance.available
-
-    @property
-    def device_info(self) -> DeviceInfo:
-        """Return device info."""
-        mac = format_mac(self._instance.mac)
-        return DeviceInfo(
-            identifiers={(DOMAIN, mac)},
-            name=self._device_name,
-            manufacturer="Beurer",
-            model=detect_model(self._device_name),
-            sw_version=VERSION,
-            connections={(CONNECTION_BLUETOOTH, mac)},
-        )
 
     async def async_press(self) -> None:
         """Handle the button press."""

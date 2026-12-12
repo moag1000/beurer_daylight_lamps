@@ -2,12 +2,28 @@
 
 from __future__ import annotations
 
-from collections.abc import Generator
+from collections.abc import AsyncGenerator, Awaitable, Callable, Generator
 from dataclasses import dataclass
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from bleak.backends.device import BLEDevice
+from bleak.backends.scanner import AdvertisementData
+from bluetooth_data_tools import monotonic_time_coarse
+from homeassistant.components.bluetooth import (
+    BluetoothServiceInfoBleak,
+    async_get_advertisement_callback,
+)
 from homeassistant.const import CONF_MAC, CONF_NAME
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.device_registry import format_mac
+from homeassistant.setup import async_setup_component
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from custom_components.beurer_daylight_lamps.beurer_daylight_lamps import (
+    BeurerInstance,
+)
+from custom_components.beurer_daylight_lamps.const import DOMAIN
 
 
 @dataclass
@@ -138,3 +154,77 @@ def mock_get_device() -> Generator[AsyncMock]:
         device.name = "TL100"
         mock.return_value = (device, -60)  # Returns tuple (device, rssi)
         yield mock
+
+
+@pytest.fixture
+async def bluetooth_ready(hass: HomeAssistant, mock_bluetooth: None) -> None:
+    """Set up Home Assistant's Bluetooth stack without real adapters."""
+    assert await async_setup_component(hass, "bluetooth", {})
+    await hass.async_block_till_done()
+
+
+@pytest.fixture
+async def setup_lamp(
+    hass: HomeAssistant, bluetooth_ready: None
+) -> AsyncGenerator[Callable[..., Awaitable[MockConfigEntry]]]:
+    """Return a factory that sets up a lamp through the real integration.
+
+    Everything runs as in Home Assistant (config entry setup, platforms,
+    entity and device registries, Bluetooth callbacks) except the GATT
+    connection: the lamp advertises, but connecting fails. Tests patch the
+    instance's command methods to see what reaches the lamp.
+    """
+
+    async def _setup(
+        mac: str, name: str = "TL100", entry: MockConfigEntry | None = None
+    ) -> MockConfigEntry:
+        advertise(hass, mac, name)
+        if entry is None:
+            entry = MockConfigEntry(
+                domain=DOMAIN,
+                data={CONF_MAC: mac, CONF_NAME: name},
+                unique_id=format_mac(mac),
+                title=name,
+            )
+            entry.add_to_hass(hass)
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        return entry
+
+    with patch.object(BeurerInstance, "connect", AsyncMock(return_value=False)):
+        yield _setup
+        for entry in hass.config_entries.async_entries(DOMAIN):
+            await hass.config_entries.async_unload(entry.entry_id)
+        await hass.async_block_till_done()
+
+
+def lamp_service_info(mac: str, name: str) -> BluetoothServiceInfoBleak:
+    """Return a connectable advertisement of a lamp, as a local adapter hears it."""
+    advertisement = AdvertisementData(
+        local_name=name,
+        manufacturer_data={},
+        service_data={},
+        service_uuids=[],
+        tx_power=-127,
+        rssi=-60,
+        platform_data=(),
+    )
+    return BluetoothServiceInfoBleak(
+        name=name,
+        address=mac,
+        rssi=-60,
+        manufacturer_data={},
+        service_data={},
+        service_uuids=[],
+        source="local",
+        device=BLEDevice(mac, name, {}),
+        advertisement=advertisement,
+        connectable=True,
+        time=monotonic_time_coarse(),
+        tx_power=-127,
+    )
+
+
+def advertise(hass: HomeAssistant, mac: str, name: str) -> None:
+    """Feed one advertisement of the lamp into Home Assistant's Bluetooth stack."""
+    async_get_advertisement_callback(hass)(lamp_service_info(mac, name))

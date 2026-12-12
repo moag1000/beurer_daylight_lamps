@@ -131,6 +131,18 @@ class TestSetupAfterConnect:
 class TestConnect:
     """connect() outcomes."""
 
+    @pytest.fixture(autouse=True)
+    def no_bluetooth_stack(self):
+        """No scanner has seen the lamp: connect() keeps its cached device."""
+        with (
+            patch(f"{M}.bluetooth.async_ble_device_from_address", return_value=None),
+            patch(
+                f"{M}.bluetooth.async_address_reachability_diagnostics",
+                return_value="1 scanner, no free slots",
+            ),
+        ):
+            yield
+
     async def test_already_connected(self) -> None:
         inst = make_instance()
         inst._client = gatt_client()
@@ -142,46 +154,44 @@ class TestConnect:
         inst = make_instance(hass=hass)
         client = gatt_client()
         inst._connection_start_time = 1.0  # a previous connection existed
-        inst._mark_adapter_failed("proxy")
         with (
             patch(f"{M}.establish_connection", new=AsyncMock(return_value=client)),
-            patch.object(inst, "_select_best_adapter"),
             patch.object(
                 inst, "_setup_after_connect", new=AsyncMock(return_value=True)
             ),
             patch.object(inst, "_start_watchdog") as watchdog,
-            patch(
-                f"{M}.bluetooth.async_last_service_info",
-                return_value=MagicMock(source="proxy"),
-            ),
         ):
             assert await inst.connect()
         assert inst._client is client
         assert inst.reconnect_count == 1
-        assert "proxy" not in inst._adapter_failures
         watchdog.assert_called_once()
 
-    async def test_fresh_device_callback(self, hass: HomeAssistant) -> None:
+    async def test_connects_with_connectable_device(self, hass: HomeAssistant) -> None:
+        """The connectable BLEDevice from HA is used, also on each retry."""
         inst = make_instance(hass=hass)
+        cached = inst._ble_device
         fresh = MagicMock()
-        fresh.name = "other-adapter"
         captured = {}
 
-        async def fake_establish(*args, **kwargs):
+        async def fake_establish(client_class, device, name, **kwargs):
+            captured["device"] = device
             captured["cb"] = kwargs["ble_device_callback"]
             raise BleakNotFoundError("gone")
 
         with (
             patch(f"{M}.establish_connection", new=fake_establish),
-            patch.object(inst, "_select_best_adapter"),
-            patch.object(inst, "_get_gatt_capable_device", return_value=fresh),
-            patch(f"{M}.bluetooth.async_last_service_info", return_value=None),
+            patch(
+                f"{M}.bluetooth.async_ble_device_from_address", return_value=fresh
+            ) as lookup,
         ):
             assert not await inst.connect()
+            assert captured["device"] is fresh
             assert captured["cb"]() is fresh
-            assert inst._ble_device is fresh
-        inst._hass = None
-        assert captured["cb"]() is fresh
+        lookup.assert_called_with(hass, inst.mac, connectable=True)
+        # Not seen by a connectable scanner: keep the last known device
+        with patch(f"{M}.bluetooth.async_ble_device_from_address", return_value=None):
+            assert captured["cb"]() is fresh
+        assert cached is not fresh
 
     async def test_setup_failure(self) -> None:
         inst = make_instance()
@@ -205,21 +215,13 @@ class TestConnect:
             TimeoutError("slow"),
         ],
     )
-    async def test_errors_mark_adapter(
+    async def test_errors_disconnect(
         self, hass: HomeAssistant, error: Exception
     ) -> None:
         inst = make_instance(hass=hass)
         inst.disconnect = AsyncMock()
-        with (
-            patch(f"{M}.establish_connection", new=AsyncMock(side_effect=error)),
-            patch.object(inst, "_select_best_adapter"),
-            patch(
-                f"{M}.bluetooth.async_last_service_info",
-                return_value=MagicMock(source="hci0"),
-            ),
-        ):
+        with patch(f"{M}.establish_connection", new=AsyncMock(side_effect=error)):
             assert not await inst.connect()
-        assert "hci0" in inst._adapter_failures
         inst.disconnect.assert_awaited_once()
 
     async def test_out_of_slots_raises_issue(self, hass: HomeAssistant) -> None:
@@ -231,21 +233,20 @@ class TestConnect:
                 f"{M}.establish_connection",
                 new=AsyncMock(side_effect=BleakOutOfConnectionSlotsError("full")),
             ),
-            patch.object(inst, "_select_best_adapter"),
-            patch(f"{M}.bluetooth.async_last_service_info", return_value=None),
         ):
             assert not await inst.connect()
-        assert issues.async_get_issue(DOMAIN, "adapter_full_aabbccddeeff")
+        issue = issues.async_get_issue(DOMAIN, "adapter_full_aabbccddeeff")
+        assert issue.translation_placeholders["reachability"] == (
+            "1 scanner, no free slots"
+        )
         with (
             patch(
                 f"{M}.establish_connection", new=AsyncMock(return_value=gatt_client())
             ),
-            patch.object(inst, "_select_best_adapter"),
             patch.object(
                 inst, "_setup_after_connect", new=AsyncMock(return_value=True)
             ),
             patch.object(inst, "_start_watchdog"),
-            patch(f"{M}.bluetooth.async_last_service_info", return_value=None),
         ):
             inst._client = None
             assert await inst.connect()
@@ -253,7 +254,7 @@ class TestConnect:
 
     def test_issue_helpers_without_hass(self) -> None:
         inst = make_instance()
-        inst._raise_adapter_full_issue(BleakOutOfConnectionSlotsError("x"))
+        inst._raise_adapter_full_issue()
         inst._clear_adapter_full_issue()
         inst._update_signal_issue()
         assert inst._device_display_name() == "AA:BB:CC:DD:EE:FF"
@@ -294,19 +295,6 @@ class TestSignalIssue:
             ir.async_get(hass).async_get_issue(DOMAIN, inst._weak_connection_issue_id())
             is None
         )
-
-    async def test_display_name_from_registry(self, hass: HomeAssistant) -> None:
-        from homeassistant.helpers import device_registry as dr
-        from pytest_homeassistant_custom_component.common import MockConfigEntry
-
-        entry = MockConfigEntry(domain=DOMAIN)
-        entry.add_to_hass(hass)
-        dr.async_get(hass).async_get_or_create(
-            config_entry_id=entry.entry_id,
-            connections={(dr.CONNECTION_BLUETOOTH, "aa:bb:cc:dd:ee:ff")},
-            name="Bedroom lamp",
-        )
-        assert make_instance(hass=hass)._device_display_name() == "Bedroom lamp"
 
 
 class TestUpdateAndDisconnect:

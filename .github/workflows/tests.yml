@@ -33,7 +33,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # HA 2026.9+ (minimum supported) requires Python 3.14.
+        # HA 2026.10+ (minimum supported) requires Python 3.14.
         python-version: ["3.14"]
 
     steps:
@@ -54,9 +54,9 @@ jobs:
           pytest tests/ -v --cov=custom_components/beurer_daylight_lamps --cov-report=xml
 
       # Oldest supported HA (hacs.json "homeassistant")
-      - name: Run tests against HA 2026.9.0
+      - name: Run tests against HA 2026.10.0
         run: |
-          pip install "pytest-homeassistant-custom-component==0.13.363"
+          pip install "pytest-homeassistant-custom-component==0.13.371"
           pytest tests/ -q
 
       - name: Upload coverage

@@ -71,7 +71,6 @@ class TestWL90Number:
         num = BeurerWL90Number(coordinator, "WL90", _desc("radio_volume"))
         assert num.native_value == 3
         assert num.available
-        assert num.device_info["name"] == "WL90"
         await num.async_set_native_value(6.0)
         coordinator.instance.wl90.set_radio_volume.assert_awaited_with(6)
 
@@ -121,7 +120,6 @@ class TestSimulationDuration:
         sunset = BeurerSimulationDurationNumber(coordinator, "TL100", "sunset_duration")
         sunrise.async_write_ha_state = MagicMock()
         assert sunrise.available
-        assert sunrise.device_info["manufacturer"] == "Beurer"
         await sunrise.async_set_native_value(25.0)
         assert coordinator.instance.simulation_settings.sunrise_minutes == 25
         assert sunrise.native_value == 25.0

@@ -6,31 +6,27 @@ from typing import TYPE_CHECKING
 
 from homeassistant.components.select import SelectEntity, SelectEntityDescription
 from homeassistant.const import EntityCategory
+from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.device_registry import (
-    CONNECTION_BLUETOOTH,
-    DeviceInfo,
     format_mac,
 )
 from homeassistant.helpers.restore_state import RestoreEntity
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import (
     CONF_DEFAULT_THERAPY_USER,
-    DOMAIN,
     LOGGER,
     SUPPORTED_EFFECTS,
     THERAPY_USER_UNKNOWN,
-    VERSION,
-    detect_model,
 )
-from .coordinator import BeurerDataUpdateCoordinator
+from .entity import BeurerEntity
 from .therapy import SunriseProfile
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
     from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
+    from .coordinator import BeurerDataUpdateCoordinator
     from .data import BeurerConfigEntry
 
 SELECT_DESCRIPTIONS: tuple[SelectEntityDescription, ...] = (
@@ -62,10 +58,8 @@ async def async_setup_entry(
     async_add_entities(entities)
 
 
-class BeurerEffectSelect(CoordinatorEntity[BeurerDataUpdateCoordinator], SelectEntity):
+class BeurerEffectSelect(BeurerEntity, SelectEntity):
     """Representation of a Beurer effect select."""
-
-    _attr_has_entity_name = True
 
     def __init__(
         self,
@@ -74,9 +68,7 @@ class BeurerEffectSelect(CoordinatorEntity[BeurerDataUpdateCoordinator], SelectE
         description: SelectEntityDescription,
     ) -> None:
         """Initialize the select."""
-        super().__init__(coordinator)
-        self._instance = coordinator.instance
-        self._device_name = device_name
+        super().__init__(coordinator, device_name)
         self.entity_description = description
         self._attr_unique_id = f"{format_mac(self._instance.mac)}_{description.key}"
         self._attr_options = list(SUPPORTED_EFFECTS)
@@ -91,31 +83,15 @@ class BeurerEffectSelect(CoordinatorEntity[BeurerDataUpdateCoordinator], SelectE
         """Return True if entity is available."""
         return self._instance.available
 
-    @property
-    def device_info(self) -> DeviceInfo:
-        """Return device info."""
-        mac = format_mac(self._instance.mac)
-        return DeviceInfo(
-            identifiers={(DOMAIN, mac)},
-            name=self._device_name,
-            manufacturer="Beurer",
-            model=detect_model(self._device_name),
-            sw_version=VERSION,
-            connections={(CONNECTION_BLUETOOTH, mac)},
-        )
-
     async def async_select_option(self, option: str) -> None:
         """Change the selected effect."""
         LOGGER.debug("Setting effect to %s", option)
         await self._instance.set_effect(option)
 
 
-class BeurerTherapyUserSelect(
-    CoordinatorEntity[BeurerDataUpdateCoordinator], SelectEntity, RestoreEntity
-):
+class BeurerTherapyUserSelect(BeurerEntity, SelectEntity, RestoreEntity):
     """Selects which HA person is currently doing therapy on this lamp."""
 
-    _attr_has_entity_name = True
     _attr_translation_key = "therapy_user"
 
     def __init__(
@@ -126,10 +102,8 @@ class BeurerTherapyUserSelect(
         entry: BeurerConfigEntry,
     ) -> None:
         """Initialize the therapy user select."""
-        super().__init__(coordinator)
+        super().__init__(coordinator, device_name)
         self._hass = hass
-        self._instance = coordinator.instance
-        self._device_name = device_name
         self._entry = entry
         self._attr_unique_id = f"{format_mac(self._instance.mac)}_therapy_user"
         self._current: str = THERAPY_USER_UNKNOWN
@@ -145,18 +119,9 @@ class BeurerTherapyUserSelect(
         """Return the currently selected therapy user."""
         return self._current
 
-    @property
-    def device_info(self) -> DeviceInfo:
-        """Return device info."""
-        mac = format_mac(self._instance.mac)
-        return DeviceInfo(
-            identifiers={(DOMAIN, mac)},
-            name=self._device_name,
-            manufacturer="Beurer",
-            model=detect_model(self._device_name),
-            sw_version=VERSION,
-            connections={(CONNECTION_BLUETOOTH, mac)},
-        )
+    @callback
+    def async_entity_id_changed(self, old_entity_id: str) -> None:
+        """Change the entity ID in place: nothing here depends on it."""
 
     async def async_added_to_hass(self) -> None:
         """Restore last known state on startup."""
@@ -182,12 +147,9 @@ class BeurerTherapyUserSelect(
         self.async_write_ha_state()
 
 
-class BeurerSunriseProfileSelect(
-    CoordinatorEntity[BeurerDataUpdateCoordinator], SelectEntity, RestoreEntity
-):
+class BeurerSunriseProfileSelect(BeurerEntity, SelectEntity, RestoreEntity):
     """Profile used by the "Start sunrise" button."""
 
-    _attr_has_entity_name = True
     _attr_translation_key = "sunrise_profile"
     _attr_entity_category = EntityCategory.CONFIG
     _attr_options = [profile.value for profile in SunriseProfile]
@@ -196,10 +158,12 @@ class BeurerSunriseProfileSelect(
         self, coordinator: BeurerDataUpdateCoordinator, device_name: str
     ) -> None:
         """Initialize the sunrise profile select."""
-        super().__init__(coordinator)
-        self._instance = coordinator.instance
-        self._device_name = device_name
+        super().__init__(coordinator, device_name)
         self._attr_unique_id = f"{format_mac(self._instance.mac)}_sunrise_profile"
+
+    @callback
+    def async_entity_id_changed(self, old_entity_id: str) -> None:
+        """Change the entity ID in place: nothing here depends on it."""
 
     async def async_added_to_hass(self) -> None:
         """Restore the last chosen profile."""
@@ -221,16 +185,3 @@ class BeurerSunriseProfileSelect(
         """Choose a profile."""
         self._instance.simulation_settings.sunrise_profile = option
         self.async_write_ha_state()
-
-    @property
-    def device_info(self) -> DeviceInfo:
-        """Return device info."""
-        mac = format_mac(self._instance.mac)
-        return DeviceInfo(
-            identifiers={(DOMAIN, mac)},
-            name=self._device_name,
-            manufacturer="Beurer",
-            model=detect_model(self._device_name),
-            sw_version=VERSION,
-            connections={(CONNECTION_BLUETOOTH, mac)},
-        )

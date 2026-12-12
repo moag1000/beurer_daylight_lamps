@@ -218,7 +218,6 @@ FREQUENT_RECONNECT_THRESHOLD: Final = 6  # Reconnects within the window ...
 FREQUENT_RECONNECT_WINDOW: Final = 3600.0  # ... of this many seconds
 
 # Adapter failure tracking
-ADAPTER_FAILURE_COOLDOWN: Final = 300.0  # Cooldown for failed adapters (seconds)
 
 # Adaptive polling intervals
 # Poll more frequently when light is on for responsive updates
@@ -396,3 +395,6 @@ DEFAULT_THERAPY_USER: str | None = None
 THERAPY_USER_UNKNOWN = "unknown"
 EVENT_THERAPY_SESSION = "beurer_daylight_lamps_therapy_session"
 THERAPY_HUB_IDENTIFIER = "therapy_hub"
+# The Therapy Hub is a config entry of its own, marked in its data
+CONF_ENTRY_TYPE = "entry_type"
+ENTRY_TYPE_THERAPY_HUB = "therapy_hub"

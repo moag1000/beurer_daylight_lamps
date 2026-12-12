@@ -10,20 +10,17 @@ from homeassistant.components.binary_sensor import (  # type: ignore[attr-define
     BinarySensorEntityDescription,
 )
 from homeassistant.helpers.device_registry import (
-    CONNECTION_BLUETOOTH,
-    DeviceInfo,
     format_mac,
 )
 from homeassistant.helpers.entity import EntityCategory  # type: ignore[attr-defined]
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN, VERSION, detect_model
-from .coordinator import BeurerDataUpdateCoordinator
+from .entity import BeurerEntity
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
     from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
+    from .coordinator import BeurerDataUpdateCoordinator
     from .data import BeurerConfigEntry
 
 BINARY_SENSOR_DESCRIPTIONS: tuple[BinarySensorEntityDescription, ...] = (
@@ -77,12 +74,8 @@ async def async_setup_entry(
     async_add_entities(entities)
 
 
-class BeurerBinarySensor(
-    CoordinatorEntity[BeurerDataUpdateCoordinator], BinarySensorEntity
-):
+class BeurerBinarySensor(BeurerEntity, BinarySensorEntity):
     """Representation of a Beurer binary sensor."""
-
-    _attr_has_entity_name = True
 
     def __init__(
         self,
@@ -91,9 +84,7 @@ class BeurerBinarySensor(
         description: BinarySensorEntityDescription,
     ) -> None:
         """Initialize the binary sensor."""
-        super().__init__(coordinator)
-        self._instance = coordinator.instance
-        self._device_name = device_name
+        super().__init__(coordinator, device_name)
         self.entity_description = description
         self._attr_unique_id = f"{format_mac(self._instance.mac)}_{description.key}"
 
@@ -114,30 +105,13 @@ class BeurerBinarySensor(
         """
         return True
 
-    @property
-    def device_info(self) -> DeviceInfo:
-        """Return device info."""
-        mac = format_mac(self._instance.mac)
-        return DeviceInfo(
-            identifiers={(DOMAIN, mac)},
-            name=self._device_name,
-            manufacturer="Beurer",
-            model=detect_model(self._device_name),
-            sw_version=VERSION,
-            connections={(CONNECTION_BLUETOOTH, mac)},
-        )
 
-
-class BeurerTherapyBinarySensor(
-    CoordinatorEntity[BeurerDataUpdateCoordinator], BinarySensorEntity
-):
+class BeurerTherapyBinarySensor(BeurerEntity, BinarySensorEntity):
     """Binary sensor for tracking therapy goal completion.
 
     NOTE: This is a lifestyle/wellness feature for personal tracking.
     It is NOT a medical device and should not be used for medical purposes.
     """
-
-    _attr_has_entity_name = True
 
     def __init__(
         self,
@@ -146,9 +120,7 @@ class BeurerTherapyBinarySensor(
         description: BinarySensorEntityDescription,
     ) -> None:
         """Initialize the therapy binary sensor."""
-        super().__init__(coordinator)
-        self._instance = coordinator.instance
-        self._device_name = device_name
+        super().__init__(coordinator, device_name)
         self.entity_description = description
         self._attr_unique_id = f"{format_mac(self._instance.mac)}_{description.key}"
 
@@ -163,16 +135,3 @@ class BeurerTherapyBinarySensor(
     def available(self) -> bool:
         """Return True if entity is available."""
         return True  # Always available as tracking persists
-
-    @property
-    def device_info(self) -> DeviceInfo:
-        """Return device info."""
-        mac = format_mac(self._instance.mac)
-        return DeviceInfo(
-            identifiers={(DOMAIN, mac)},
-            name=self._device_name,
-            manufacturer="Beurer",
-            model=detect_model(self._device_name),
-            sw_version=VERSION,
-            connections={(CONNECTION_BLUETOOTH, mac)},
-        )
