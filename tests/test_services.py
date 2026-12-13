@@ -259,6 +259,42 @@ async def test_set_alarm_on_wake_up_light(hass: HomeAssistant, setup_lamp) -> No
     assert (alarm.hour, alarm.minute, alarm.days) == (6, 30, 0b11)
 
 
+async def test_set_alarm_rejects_unknown_day(hass: HomeAssistant, setup_lamp) -> None:
+    """An unknown day name fails instead of storing the alarm on fewer days."""
+    lamp = _lamp(await setup_lamp(MAC, "WL90"))
+    with (
+        patch.object(lamp.wl90, "sync_alarm", AsyncMock()) as sync_alarm,
+        pytest.raises(ServiceValidationError) as err,
+    ):
+        await hass.services.async_call(
+            DOMAIN,
+            "set_alarm",
+            {"slot": 0, "enabled": True, "days": "Mo,Di"},
+            target={"entity_id": "light.wl90"},
+            blocking=True,
+        )
+    assert err.value.translation_key == "invalid_alarm_days"
+    sync_alarm.assert_not_awaited()
+
+
+async def test_set_alarm_rejects_wl75_slot_2(hass: HomeAssistant, setup_lamp) -> None:
+    """The WL75 has two alarms: slot 2 fails instead of reporting success."""
+    lamp = _lamp(await setup_lamp(MAC, "WL75"))
+    with (
+        patch.object(lamp.wl90, "sync_alarm", AsyncMock()) as sync_alarm,
+        pytest.raises(ServiceValidationError) as err,
+    ):
+        await hass.services.async_call(
+            DOMAIN,
+            "set_alarm",
+            {"slot": 2, "enabled": True},
+            target={"entity_id": "light.wl75"},
+            blocking=True,
+        )
+    assert err.value.translation_key == "alarm_slot_not_available"
+    sync_alarm.assert_not_awaited()
+
+
 async def test_set_alarm_skips_daylight_lamp(hass: HomeAssistant, setup_lamp) -> None:
     """A daylight lamp in the target (e.g. same area) has no alarm: no error."""
     lamp = _lamp(await setup_lamp(MAC))

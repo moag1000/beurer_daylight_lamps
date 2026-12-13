@@ -23,6 +23,12 @@
         },
         "therapy_user_select_missing": {
             "message": "Die Lampe {entity_id} hat keine Auswahl für den Therapie-Nutzer."
+        },
+        "alarm_slot_not_available": {
+            "message": "{name} hat keinen Weckerplatz {slot}. Der WL75 hat nur die Plätze 0 und 1."
+        },
+        "invalid_alarm_days": {
+            "message": "Unbekannter Tag in \"{days}\". Verwende kommagetrennte Tage aus: {valid}."
         }
     },
     "config": {

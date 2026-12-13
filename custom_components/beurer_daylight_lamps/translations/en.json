@@ -23,6 +23,12 @@
         },
         "therapy_user_select_missing": {
             "message": "The lamp {entity_id} has no therapy user selection."
+        },
+        "alarm_slot_not_available": {
+            "message": "{name} has no alarm slot {slot}. The WL75 has slots 0 and 1."
+        },
+        "invalid_alarm_days": {
+            "message": "Unknown day in \"{days}\". Use comma-separated days from: {valid}."
         }
     },
     "config": {

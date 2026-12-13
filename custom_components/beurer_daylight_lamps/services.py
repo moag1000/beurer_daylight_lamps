@@ -205,12 +205,24 @@ async def _async_set_alarm(entity: BeurerLight, call: ServiceCall) -> None:
         LOGGER.warning("%s is not a wake-up light, alarm not set", instance.name)
         return
     if instance.is_wl75 and slot > 1:
-        LOGGER.warning("%s (WL75) only has alarm slots 0 and 1", instance.name)
-        return
+        raise ServiceValidationError(
+            translation_domain=DOMAIN,
+            translation_key="alarm_slot_not_available",
+            translation_placeholders={"name": instance.name, "slot": str(slot)},
+        )
     days = 0
-    for day in call.data[ATTR_DAYS].split(","):
-        if (bit := DAY_BITS.get(day.strip())) is not None:
-            days |= 1 << bit
+    for day in filter(None, (d.strip() for d in call.data[ATTR_DAYS].split(","))):
+        if (bit := DAY_BITS.get(day)) is None:
+            # Silently dropping it would store an alarm on the wrong days
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="invalid_alarm_days",
+                translation_placeholders={
+                    "days": call.data[ATTR_DAYS],
+                    "valid": ", ".join(DAY_BITS),
+                },
+            )
+        days |= 1 << bit
     alarm = AlarmItem(
         slot=slot,
         enabled=call.data[ATTR_ENABLED],
