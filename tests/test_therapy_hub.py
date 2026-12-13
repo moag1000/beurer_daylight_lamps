@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 from unittest.mock import MagicMock, patch
 
 import pytest
+from homeassistant.util import dt as dt_util
 
 from custom_components.beurer_daylight_lamps.const import (
     EVENT_THERAPY_SESSION,
@@ -282,6 +283,11 @@ def _make_hass_with_entries(entries: list) -> MagicMock:
 
 class TestAggregationHelpers:
     """Unit tests for therapy_hub aggregation pure functions."""
+
+    @pytest.fixture(autouse=True)
+    def _local_noon(self, freezer) -> None:
+        """Pin the clock to local noon: sessions minutes ago must not cross midnight."""
+        freezer.move_to(dt_util.start_of_local_day() + timedelta(hours=12))
 
     def test_today_minutes_for_aggregates_across_lamps(self) -> None:
         """today_minutes_for sums qualifying sessions for one person across all entries."""
