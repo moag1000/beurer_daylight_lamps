@@ -2798,6 +2798,11 @@ class BeurerInstance:
         reconnect must neither open a second connection (an orphaned client
         holds a proxy slot) nor interleave with the setup packets.
         """
+        if self._closing:
+            # Unloaded: a late command must not open a connection that nothing
+            # owns anymore (it would hold a proxy slot until HA restarts).
+            LOGGER.debug("Not connecting to %s: entry unloaded", self._device_name)
+            return False
         async with self._command_lock.hold():
             if self._in_connect:
                 # Re-entered from this connect's own setup packets
@@ -2979,18 +2984,19 @@ class BeurerInstance:
         """Create a repair issue when the BLE adapter is out of slots."""
         if not self._hass:
             return
+        placeholders = {"mac": self._mac, "reachability": self.reachability()}
+        issue_data: dict[str, str | int | float | None] = {**placeholders}
         ir.async_create_issue(
             self._hass,
             DOMAIN,
             self._adapter_full_issue_id(),
+            # The fix flow's dialog shows the same placeholders
+            data=issue_data,
             is_fixable=True,
             is_persistent=False,
             severity=ir.IssueSeverity.ERROR,
             translation_key="adapter_full",
-            translation_placeholders={
-                "mac": self._mac,
-                "reachability": self.reachability(),
-            },
+            translation_placeholders=placeholders,
         )
 
     def _clear_adapter_full_issue(self) -> None:
@@ -3063,9 +3069,16 @@ class BeurerInstance:
         self.emit_lamp_event(EVENT_TYPE_THERAPY_SESSION_FINISHED)
 
     async def shutdown(self) -> None:
-        """Disconnect for good (config entry unload): no reconnect afterwards."""
-        self.stop_therapy_session()
+        """Disconnect for good (config entry unload): no reconnect afterwards.
+
+        Everything that could still send a command stops here: a sunrise or
+        sunset left running would otherwise keep reconnecting from this
+        discarded instance while the reloaded entry has its own connection.
+        """
         self._closing = True
+        self.stop_therapy_session()
+        if self._sunrise_simulation is not None:
+            await self._sunrise_simulation.stop()
         if self._hass is not None and self._signal_issue_problem is not None:
             ir.async_delete_issue(self._hass, DOMAIN, self._weak_connection_issue_id())
             self._signal_issue_problem = None

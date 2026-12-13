@@ -93,6 +93,7 @@ def _instance(hass: HomeAssistant | None) -> BeurerInstance:
     inst._signal_health = SignalHealthMonitor()
     inst._signal_issue_problem = None
     inst._entry = None
+    inst._sunrise_simulation = None
     return inst
 
 

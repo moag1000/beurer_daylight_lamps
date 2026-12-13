@@ -23,6 +23,12 @@
         },
         "therapy_user_select_missing": {
             "message": "Die Lampe {entity_id} hat keine Auswahl für den Therapie-Nutzer."
+        },
+        "alarm_slot_not_available": {
+            "message": "{name} hat keinen Weckerplatz {slot}. Der WL75 hat nur die Plätze 0 und 1."
+        },
+        "invalid_alarm_days": {
+            "message": "Unbekannter Tag in \"{days}\". Verwende kommagetrennte Tage aus: {valid}."
         }
     },
     "config": {
@@ -142,11 +148,11 @@
         },
         "weak_signal": {
             "title": "Schwaches Bluetooth-Signal zu {name}",
-            "description": "Das Bluetooth-Signal von **{name}** ist seit mindestens 10 Minuten sehr schwach (zuletzt {rssi} dBm). Befehle, Sonnenaufgänge und Lichttherapie-Sitzungen können fehlschlagen oder verzögert ankommen.\n\nDas hilft:\n- Lampe näher an den Bluetooth-Adapter stellen, oder\n- einen ESPHome- oder Shelly-Bluetooth-Proxy in die Nähe der Lampe stellen.\n\nDieser Hinweis verschwindet von selbst, sobald das Signal besser als -78 dBm ist."
+            "description": "Das Bluetooth-Signal von **{name}** ist seit mindestens 10 Minuten sehr schwach (zuletzt {rssi} dBm). Befehle, Sonnenaufgänge und Lichttherapie-Sitzungen können fehlschlagen oder verzögert ankommen.\n\nDas hilft:\n- Lampe näher an den Bluetooth-Adapter stellen, oder\n- einen ESPHome-Bluetooth-Proxy in die Nähe der Lampe stellen (Shelly-Proxys hören nur mit und können sich nicht verbinden).\n\nDieser Hinweis verschwindet von selbst, sobald das Signal besser als -78 dBm ist."
         },
         "frequent_reconnects": {
             "title": "{name} verliert ständig die Bluetooth-Verbindung",
-            "description": "**{name}** hat sich in der letzten Stunde {reconnects}-mal neu verbunden (zuletzt {rssi} dBm). Befehle, Sonnenaufgänge und Lichttherapie-Sitzungen können unterbrochen werden.\n\nDas hilft:\n- Lampe näher an den Bluetooth-Adapter stellen, oder\n- einen ESPHome- oder Shelly-Bluetooth-Proxy in die Nähe der Lampe stellen, oder\n- sicherstellen, dass die Beurer-App „LightUp“ nicht gleichzeitig verbunden ist.\n\nDieser Hinweis verschwindet von selbst, sobald die Verbindung wieder stabil ist."
+            "description": "**{name}** hat sich in der letzten Stunde {reconnects}-mal neu verbunden (zuletzt {rssi} dBm). Befehle, Sonnenaufgänge und Lichttherapie-Sitzungen können unterbrochen werden.\n\nDas hilft:\n- Lampe näher an den Bluetooth-Adapter stellen, oder\n- einen ESPHome-Bluetooth-Proxy in die Nähe der Lampe stellen (Shelly-Proxys hören nur mit und können sich nicht verbinden), oder\n- sicherstellen, dass die Beurer-App „LightUp“ nicht gleichzeitig verbunden ist.\n\nDieser Hinweis verschwindet von selbst, sobald die Verbindung wieder stabil ist."
         }
     },
     "entity": {

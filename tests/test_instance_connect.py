@@ -335,3 +335,33 @@ class TestUpdateAndDisconnect:
         inst._available = True
         await inst.disconnect()
         assert not inst._available
+
+
+@pytest.mark.usefixtures("bluetooth_ready")
+async def test_adapter_full_fix_flow_shows_placeholders(hass: HomeAssistant) -> None:
+    """The repair dialog of a full adapter names the lamp and the paths."""
+    from homeassistant.components.repairs import repairs_flow_manager
+    from homeassistant.setup import async_setup_component
+
+    assert await async_setup_component(hass, "repairs", {})
+    assert await async_setup_component(hass, DOMAIN, {})
+    inst = make_instance(hass=hass)
+    with (
+        patch(
+            f"{M}.establish_connection",
+            new=AsyncMock(side_effect=BleakOutOfConnectionSlotsError("full")),
+        ),
+        patch.object(inst, "reachability", return_value="1 scanner, no free slots"),
+    ):
+        assert not await inst.connect()
+    await hass.async_block_till_done()
+
+    flow = await repairs_flow_manager(hass).async_init(
+        DOMAIN, data={"issue_id": "adapter_full_aabbccddeeff"}
+    )
+
+    assert flow["step_id"] == "confirm"
+    assert flow["description_placeholders"] == {
+        "mac": "AA:BB:CC:DD:EE:FF",
+        "reachability": "1 scanner, no free slots",
+    }

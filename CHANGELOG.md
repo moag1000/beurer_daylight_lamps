@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Sunrise or sunset kept running after a reload**: reloading a lamp (for example after renaming it or changing its options) did not stop a running simulation. It kept sending for up to an hour from the old connection and reconnected next to the new one, which could take a second Bluetooth slot. Unloading a lamp now stops the simulation, and nothing reconnects afterwards.
+- **Therapy Hub progress used the wrong daily goal**: the per-person *goal progress* sensors took the goal from the first lamp's options, not from the lamp's *daily goal* slider. After changing the slider (or without ever opening the options, then 30 minutes) the percentage was wrong. It now uses the goal in effect on the lamp.
+- **Empty "Bluetooth adapter at capacity" repair dialog**: the dialog opened by *Fix* showed no lamp address and no Bluetooth paths. It now shows both.
+- **Set alarm reported success for alarms it did not set**: an unknown day name (for example `Mo,Di` instead of `Mon,Tue`) was silently dropped, so the alarm was stored for fewer days or none, and alarm slot 2 on a WL75 only wrote a warning to the log. Both now fail with a clear message. A daylight lamp in the target (for example a whole area) is still skipped without an error.
+- **Renaming a lamp could fail with "cannot connect"**: reconfigure ran the full connection test (the lamp blinks) while the integration itself held the lamp's connection. Renaming now just saves the new name and reloads the lamp. The lamp no longer blinks when you rename it.
+- **Manual MAC address without colons**: `AABBCCDDEEFF` or `AA-BB-CC-DD-EE-FF` were accepted but never found the lamp. They are now converted to `AA:BB:CC:DD:EE:FF`.
+- The *weak signal* and *frequent reconnects* repairs no longer suggest a Shelly proxy: Shelly proxies only scan passively and cannot connect to the lamp.
+
 ## [1.41.0] - 2026-12-13
 
 ### Breaking

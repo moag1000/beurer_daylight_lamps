@@ -112,19 +112,19 @@ def _create_instance(
             LOGGER.info("Device %s marked as initially unavailable", mac_address)
     except ValueError as err:
         LOGGER.error("Failed to create BeurerInstance for %s: %s", mac_address, err)
+        placeholders = {"name": device_name, "mac": mac_address, "error": str(err)}
+        issue_data: dict[str, str | int | float | None] = {**placeholders}
         ir.async_create_issue(
             hass,
             DOMAIN,
             f"initialization_failed_{entry.entry_id}",
+            # The fix flow's dialog shows the same placeholders
+            data=issue_data,
             is_fixable=True,
             is_persistent=True,
             severity=ir.IssueSeverity.ERROR,
             translation_key="initialization_failed",
-            translation_placeholders={
-                "name": device_name,
-                "mac": mac_address,
-                "error": str(err),
-            },
+            translation_placeholders=placeholders,
         )
         raise ConfigEntryNotReady(f"Failed to initialize {mac_address}") from err
 

@@ -13,6 +13,7 @@ from homeassistant.config_entries import SOURCE_SYSTEM
 from homeassistant.helpers import device_registry as dr
 from homeassistant.util import dt as dt_util
 
+from .config_flow import DEFAULT_THERAPY_GOAL
 from .const import (
     CONF_ENTRY_TYPE,
     DOMAIN,
@@ -123,6 +124,17 @@ def week_minutes_for(hass: HomeAssistant, person_id: str) -> float:
     """Return total therapy minutes for person_id this week (Monday, local time)."""
     since = start_of_local_week()
     return sum(t.minutes_since(since, person_id) for t in _iter_trackers(hass))
+
+
+def daily_goal_minutes(hass: HomeAssistant) -> int:
+    """Return the daily goal in effect on the first loaded lamp.
+
+    The goal lives in each lamp's therapy tracker (set by the options or the
+    lamp's goal slider); a lamp's options only hold the value it started with.
+    """
+    for tracker in _iter_trackers(hass):
+        return tracker.daily_goal_minutes
+    return DEFAULT_THERAPY_GOAL
 
 
 def goal_progress_for(hass: HomeAssistant, person_id: str, goal_minutes: int) -> int:

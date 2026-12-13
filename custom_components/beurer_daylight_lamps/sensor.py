@@ -23,13 +23,12 @@ from homeassistant.helpers.entity import EntityCategory  # type: ignore[attr-def
 from homeassistant.helpers.event import async_track_state_added_domain
 from homeassistant.util import dt as dt_util
 
-from .config_flow import CONF_THERAPY_GOAL, DEFAULT_THERAPY_GOAL
 from .entity import BeurerEntity
 from .therapy_hub import (
+    daily_goal_minutes,
     goal_progress_for,
     hub_device_info,
     is_hub_entry,
-    lamp_entries,
     today_minutes_for,
     week_minutes_for,
 )
@@ -404,10 +403,6 @@ class BeurerPersonTherapySensor(SensorEntity):
             return round(today_minutes_for(self._hass, self._person), 1)
         if key == "therapy_week":
             return round(week_minutes_for(self._hass, self._person), 1)
-        return goal_progress_for(self._hass, self._person, self._first_goal())
-
-    def _first_goal(self) -> int:
-        """Return the daily goal from the first lamp's options."""
-        for entry in lamp_entries(self._hass):
-            return int(entry.options.get(CONF_THERAPY_GOAL, DEFAULT_THERAPY_GOAL))
-        return DEFAULT_THERAPY_GOAL
+        return goal_progress_for(
+            self._hass, self._person, daily_goal_minutes(self._hass)
+        )

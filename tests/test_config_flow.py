@@ -8,44 +8,20 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from bleak import BleakError
 from homeassistant import config_entries
+from homeassistant.components import bluetooth
 from homeassistant.const import CONF_MAC, CONF_NAME
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 
+from custom_components.beurer_daylight_lamps.beurer_daylight_lamps import (
+    BeurerInstance,
+)
 from custom_components.beurer_daylight_lamps.const import DOMAIN
 from tests.conftest import advertise, lamp_service_info
 
 # =============================================================================
 # MAC Validation Tests (No HA dependencies - Pure Unit Tests)
 # =============================================================================
-
-
-def test_is_valid_mac_colon_format() -> None:
-    """Test MAC validation with colon separators."""
-    from custom_components.beurer_daylight_lamps.config_flow import BeurerConfigFlow
-
-    flow = BeurerConfigFlow()
-    assert flow._is_valid_mac("AA:BB:CC:DD:EE:FF") is True
-    assert flow._is_valid_mac("aa:bb:cc:dd:ee:ff") is True
-    assert flow._is_valid_mac("11:22:33:44:55:66") is True
-
-
-def test_is_valid_mac_dash_format() -> None:
-    """Test MAC validation with dash separators."""
-    from custom_components.beurer_daylight_lamps.config_flow import BeurerConfigFlow
-
-    flow = BeurerConfigFlow()
-    assert flow._is_valid_mac("AA-BB-CC-DD-EE-FF") is True
-    assert flow._is_valid_mac("aa-bb-cc-dd-ee-ff") is True
-
-
-def test_is_valid_mac_no_separator() -> None:
-    """Test MAC validation without separators."""
-    from custom_components.beurer_daylight_lamps.config_flow import BeurerConfigFlow
-
-    flow = BeurerConfigFlow()
-    assert flow._is_valid_mac("AABBCCDDEEFF") is True
-    assert flow._is_valid_mac("aabbccddeeff") is True
 
 
 def test_is_valid_mac_invalid_short() -> None:
@@ -92,15 +68,6 @@ def test_is_valid_mac_random_text() -> None:
     assert flow._is_valid_mac("not a mac address") is False
 
 
-def test_is_valid_mac_mixed_case() -> None:
-    """Test MAC validation with mixed case."""
-    from custom_components.beurer_daylight_lamps.config_flow import BeurerConfigFlow
-
-    flow = BeurerConfigFlow()
-    assert flow._is_valid_mac("Aa:Bb:Cc:Dd:Ee:Ff") is True
-    assert flow._is_valid_mac("aAbBcCdDeEfF") is True
-
-
 # =============================================================================
 # Config Flow Initialization Tests (No HA dependencies)
 # =============================================================================
@@ -117,7 +84,6 @@ def test_config_flow_init() -> None:
     assert flow._discovery_info is None
     assert flow._ble_device is None
     assert flow._rssi is None
-    assert flow._reconfigure_entry is None
     assert flow._discovered_devices == {}
 
 
@@ -552,6 +518,43 @@ async def test_manual_step_invalid_mac(hass: HomeAssistant) -> None:
 
 
 @pytest.mark.usefixtures("bluetooth_ready")
+async def test_manual_mac_without_colons_finds_lamp(hass: HomeAssistant) -> None:
+    """A MAC typed without colons is stored the way the Bluetooth stack knows it."""
+    with patch(
+        "custom_components.beurer_daylight_lamps.config_flow.async_discovered_service_info",
+        return_value=[],
+    ):
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": config_entries.SOURCE_USER}
+        )
+    # A name outside the discovery matchers: no discovery flow competes
+    advertise(hass, "AA:BB:CC:DD:EE:FF", "Bedside")
+    with (
+        patch(
+            "custom_components.beurer_daylight_lamps.config_flow."
+            "BeurerConfigFlow._test_connection",
+            AsyncMock(return_value=True),
+        ),
+        patch(
+            "custom_components.beurer_daylight_lamps.async_setup_entry",
+            AsyncMock(return_value=True),
+        ),
+    ):
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {CONF_MAC: "aabbccddeeff", CONF_NAME: "Lamp"}
+        )
+        assert result["step_id"] == "validate"
+        assert "flicker" in result["data_schema"].schema
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"flicker": True}
+        )
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_MAC] == "AA:BB:CC:DD:EE:FF"
+    assert bluetooth.async_ble_device_from_address(hass, result["data"][CONF_MAC])
+
+
+@pytest.mark.usefixtures("bluetooth_ready")
 async def test_bluetooth_discovery_step(hass: HomeAssistant) -> None:
     """Test Bluetooth discovery triggers config flow."""
     service_info = lamp_service_info("AA:BB:CC:DD:EE:FF", "TL100")
@@ -818,7 +821,7 @@ class TestAsyncStepManual:
                 user_input={CONF_MAC: "  aa-bb-cc-dd-ee-ff  ", CONF_NAME: "Test"}
             )
 
-        assert flow._mac == "AA-BB-CC-DD-EE-FF"
+        assert flow._mac == "AA:BB:CC:DD:EE:FF"
 
 
 class TestAsyncStepValidate:
@@ -888,7 +891,6 @@ class TestAsyncStepValidate:
         flow.hass = hass
         flow._mac = "AA:BB:CC:DD:EE:FF"
         flow._name = "My Lamp"
-        flow._reconfigure_entry = None
 
         result = await flow.async_step_validate(user_input={"flicker": True})
 
@@ -907,7 +909,6 @@ class TestAsyncStepValidate:
         flow.hass = hass
         flow._mac = "AA:BB:CC:DD:EE:FF"
         flow._name = None  # No name provided
-        flow._reconfigure_entry = None
 
         result = await flow.async_step_validate(user_input={"flicker": True})
 
@@ -1267,24 +1268,20 @@ MAC = "AA:BB:CC:DD:EE:01"
 
 
 async def test_reconfigure_renames_lamp(hass: HomeAssistant, setup_lamp) -> None:
-    """Reconfigure a running lamp: new name, flicker check, entry reloaded."""
-    from custom_components.beurer_daylight_lamps.config_flow import BeurerConfigFlow
-
+    """Rename a running lamp: no second connection, entry reloaded."""
     entry = await setup_lamp(MAC)
     result = await entry.start_reconfigure_flow(hass)
     assert result["step_id"] == "reconfigure"
     assert result["description_placeholders"] == {"mac": MAC}
 
+    # The loaded lamp holds the connection: the flow must not open another one
     with patch.object(
-        BeurerConfigFlow, "_test_connection", AsyncMock(return_value=True)
-    ):
+        BeurerInstance, "connect", AsyncMock(return_value=False)
+    ) as connect:
         result = await hass.config_entries.flow.async_configure(
             result["flow_id"], {CONF_NAME: "Bedroom"}
         )
-        assert result["step_id"] == "validate"
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {"flicker": True}
-        )
+    connect.assert_not_called()
     await hass.async_block_till_done()
 
     assert result["type"] is FlowResultType.ABORT

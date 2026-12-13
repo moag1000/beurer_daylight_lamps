@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 from typing import TYPE_CHECKING, Any
 
 import probatio as vol
@@ -56,6 +57,7 @@ DEFAULT_THERAPY_GOAL = 30
 DEFAULT_ADAPTIVE_LIGHTING = True
 
 MANUAL_MAC = "manual"
+_MAC_PATTERN = re.compile(r"(?:[0-9A-F]{2}:){5}[0-9A-F]{2}")
 
 
 class BeurerConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -97,7 +99,6 @@ class BeurerConfigFlow(ConfigFlow, domain=DOMAIN):
         self._discovery_info: BluetoothServiceInfoBleak | None = None
         self._ble_device: BLEDevice | None = None
         self._rssi: int | None = None
-        self._reconfigure_entry: ConfigEntry | None = None
         self._discovered_devices: dict[str, BluetoothServiceInfoBleak] = {}
 
     async def async_step_bluetooth(
@@ -251,7 +252,9 @@ class BeurerConfigFlow(ConfigFlow, domain=DOMAIN):
         errors: dict[str, str] = {}
 
         if user_input is not None:
-            self._mac = user_input[CONF_MAC].strip().upper()
+            # Home Assistant's Bluetooth stack knows the lamp as AA:BB:CC:DD:EE:FF;
+            # AABBCCDDEEFF or AA-BB-... would never be found under that address
+            self._mac = format_mac(user_input[CONF_MAC].strip()).upper()
             self._name = user_input[CONF_NAME]
 
             if not self._is_valid_mac(self._mac):
@@ -284,14 +287,6 @@ class BeurerConfigFlow(ConfigFlow, domain=DOMAIN):
 
         if user_input is not None:
             if user_input.get("flicker"):
-                # Handle reconfigure
-                if self._reconfigure_entry:
-                    # The entry's update listener reloads the lamp
-                    return self.async_update_and_abort(
-                        self._reconfigure_entry,
-                        data={CONF_MAC: self._mac, CONF_NAME: self._name},
-                    )
-
                 return self.async_create_entry(
                     title=self._name or "Beurer Lamp",
                     data={
@@ -344,35 +339,31 @@ class BeurerConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_reconfigure(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Handle reconfiguration."""
-        self._reconfigure_entry = self._get_reconfigure_entry()
-        if (
-            self._reconfigure_entry
-            and self._reconfigure_entry.data.get(CONF_ENTRY_TYPE)
-            == ENTRY_TYPE_THERAPY_HUB
-        ):
-            return self.async_abort(reason="hub_not_reconfigurable")
-        if self._reconfigure_entry:
-            self._mac = self._reconfigure_entry.data.get(CONF_MAC)
-            self._name = self._reconfigure_entry.data.get(CONF_NAME)
+        """Rename a lamp.
 
-        errors: dict[str, str] = {}
+        Only the name changes, so there is no connection test: the loaded lamp
+        holds the Bluetooth connection, and a second one from the flow would
+        fail or take it over. The entry's update listener reloads the lamp.
+        """
+        entry = self._get_reconfigure_entry()
+        if entry.data.get(CONF_ENTRY_TYPE) == ENTRY_TYPE_THERAPY_HUB:
+            return self.async_abort(reason="hub_not_reconfigurable")
 
         if user_input is not None:
-            self._name = user_input[CONF_NAME]
-            return await self.async_step_validate()
+            return self.async_update_and_abort(
+                entry, data_updates={CONF_NAME: user_input[CONF_NAME]}
+            )
 
         return self.async_show_form(
             step_id="reconfigure",
             data_schema=vol.Schema(
                 {
-                    vol.Required(CONF_NAME, default=self._name): TextSelector(
-                        TextSelectorConfig(type=TextSelectorType.TEXT)
-                    ),
+                    vol.Required(
+                        CONF_NAME, default=entry.data.get(CONF_NAME)
+                    ): TextSelector(TextSelectorConfig(type=TextSelectorType.TEXT)),
                 }
             ),
-            errors=errors,
-            description_placeholders={"mac": self._mac or "Unknown"},
+            description_placeholders={"mac": entry.data[CONF_MAC]},
         )
 
     def _ensure_instance_from_bluetooth(self) -> bool:
@@ -544,16 +535,8 @@ class BeurerConfigFlow(ConfigFlow, domain=DOMAIN):
 
     @staticmethod
     def _is_valid_mac(mac: str) -> bool:
-        """Validate MAC address format."""
-        mac = mac.replace(":", "").replace("-", "")
-        if len(mac) != 12:
-            return False
-        try:
-            int(mac, 16)
-        except ValueError:
-            return False
-        else:
-            return True
+        """Return True for a normalized MAC address (AA:BB:CC:DD:EE:FF)."""
+        return _MAC_PATTERN.fullmatch(mac) is not None
 
 
 class BeurerOptionsFlowHandler(OptionsFlow):
