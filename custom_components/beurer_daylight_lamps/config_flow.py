@@ -97,7 +97,6 @@ class BeurerConfigFlow(ConfigFlow, domain=DOMAIN):
         self._discovery_info: BluetoothServiceInfoBleak | None = None
         self._ble_device: BLEDevice | None = None
         self._rssi: int | None = None
-        self._reconfigure_entry: ConfigEntry | None = None
         self._discovered_devices: dict[str, BluetoothServiceInfoBleak] = {}
 
     async def async_step_bluetooth(
@@ -284,14 +283,6 @@ class BeurerConfigFlow(ConfigFlow, domain=DOMAIN):
 
         if user_input is not None:
             if user_input.get("flicker"):
-                # Handle reconfigure
-                if self._reconfigure_entry:
-                    # The entry's update listener reloads the lamp
-                    return self.async_update_and_abort(
-                        self._reconfigure_entry,
-                        data={CONF_MAC: self._mac, CONF_NAME: self._name},
-                    )
-
                 return self.async_create_entry(
                     title=self._name or "Beurer Lamp",
                     data={
@@ -344,35 +335,31 @@ class BeurerConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_reconfigure(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Handle reconfiguration."""
-        self._reconfigure_entry = self._get_reconfigure_entry()
-        if (
-            self._reconfigure_entry
-            and self._reconfigure_entry.data.get(CONF_ENTRY_TYPE)
-            == ENTRY_TYPE_THERAPY_HUB
-        ):
-            return self.async_abort(reason="hub_not_reconfigurable")
-        if self._reconfigure_entry:
-            self._mac = self._reconfigure_entry.data.get(CONF_MAC)
-            self._name = self._reconfigure_entry.data.get(CONF_NAME)
+        """Rename a lamp.
 
-        errors: dict[str, str] = {}
+        Only the name changes, so there is no connection test: the loaded lamp
+        holds the Bluetooth connection, and a second one from the flow would
+        fail or take it over. The entry's update listener reloads the lamp.
+        """
+        entry = self._get_reconfigure_entry()
+        if entry.data.get(CONF_ENTRY_TYPE) == ENTRY_TYPE_THERAPY_HUB:
+            return self.async_abort(reason="hub_not_reconfigurable")
 
         if user_input is not None:
-            self._name = user_input[CONF_NAME]
-            return await self.async_step_validate()
+            return self.async_update_and_abort(
+                entry, data_updates={CONF_NAME: user_input[CONF_NAME]}
+            )
 
         return self.async_show_form(
             step_id="reconfigure",
             data_schema=vol.Schema(
                 {
-                    vol.Required(CONF_NAME, default=self._name): TextSelector(
-                        TextSelectorConfig(type=TextSelectorType.TEXT)
-                    ),
+                    vol.Required(
+                        CONF_NAME, default=entry.data.get(CONF_NAME)
+                    ): TextSelector(TextSelectorConfig(type=TextSelectorType.TEXT)),
                 }
             ),
-            errors=errors,
-            description_placeholders={"mac": self._mac or "Unknown"},
+            description_placeholders={"mac": entry.data[CONF_MAC]},
         )
 
     def _ensure_instance_from_bluetooth(self) -> bool:

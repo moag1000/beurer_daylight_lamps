@@ -12,6 +12,9 @@ from homeassistant.const import CONF_MAC, CONF_NAME
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 
+from custom_components.beurer_daylight_lamps.beurer_daylight_lamps import (
+    BeurerInstance,
+)
 from custom_components.beurer_daylight_lamps.const import DOMAIN
 from tests.conftest import advertise, lamp_service_info
 
@@ -117,7 +120,6 @@ def test_config_flow_init() -> None:
     assert flow._discovery_info is None
     assert flow._ble_device is None
     assert flow._rssi is None
-    assert flow._reconfigure_entry is None
     assert flow._discovered_devices == {}
 
 
@@ -888,7 +890,6 @@ class TestAsyncStepValidate:
         flow.hass = hass
         flow._mac = "AA:BB:CC:DD:EE:FF"
         flow._name = "My Lamp"
-        flow._reconfigure_entry = None
 
         result = await flow.async_step_validate(user_input={"flicker": True})
 
@@ -907,7 +908,6 @@ class TestAsyncStepValidate:
         flow.hass = hass
         flow._mac = "AA:BB:CC:DD:EE:FF"
         flow._name = None  # No name provided
-        flow._reconfigure_entry = None
 
         result = await flow.async_step_validate(user_input={"flicker": True})
 
@@ -1267,24 +1267,20 @@ MAC = "AA:BB:CC:DD:EE:01"
 
 
 async def test_reconfigure_renames_lamp(hass: HomeAssistant, setup_lamp) -> None:
-    """Reconfigure a running lamp: new name, flicker check, entry reloaded."""
-    from custom_components.beurer_daylight_lamps.config_flow import BeurerConfigFlow
-
+    """Rename a running lamp: no second connection, entry reloaded."""
     entry = await setup_lamp(MAC)
     result = await entry.start_reconfigure_flow(hass)
     assert result["step_id"] == "reconfigure"
     assert result["description_placeholders"] == {"mac": MAC}
 
+    # The loaded lamp holds the connection: the flow must not open another one
     with patch.object(
-        BeurerConfigFlow, "_test_connection", AsyncMock(return_value=True)
-    ):
+        BeurerInstance, "connect", AsyncMock(return_value=False)
+    ) as connect:
         result = await hass.config_entries.flow.async_configure(
             result["flow_id"], {CONF_NAME: "Bedroom"}
         )
-        assert result["step_id"] == "validate"
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {"flicker": True}
-        )
+    connect.assert_not_called()
     await hass.async_block_till_done()
 
     assert result["type"] is FlowResultType.ABORT
