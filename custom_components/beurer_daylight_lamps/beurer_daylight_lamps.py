@@ -2798,6 +2798,11 @@ class BeurerInstance:
         reconnect must neither open a second connection (an orphaned client
         holds a proxy slot) nor interleave with the setup packets.
         """
+        if self._closing:
+            # Unloaded: a late command must not open a connection that nothing
+            # owns anymore (it would hold a proxy slot until HA restarts).
+            LOGGER.debug("Not connecting to %s: entry unloaded", self._device_name)
+            return False
         async with self._command_lock.hold():
             if self._in_connect:
                 # Re-entered from this connect's own setup packets
@@ -3063,9 +3068,16 @@ class BeurerInstance:
         self.emit_lamp_event(EVENT_TYPE_THERAPY_SESSION_FINISHED)
 
     async def shutdown(self) -> None:
-        """Disconnect for good (config entry unload): no reconnect afterwards."""
-        self.stop_therapy_session()
+        """Disconnect for good (config entry unload): no reconnect afterwards.
+
+        Everything that could still send a command stops here: a sunrise or
+        sunset left running would otherwise keep reconnecting from this
+        discarded instance while the reloaded entry has its own connection.
+        """
         self._closing = True
+        self.stop_therapy_session()
+        if self._sunrise_simulation is not None:
+            await self._sunrise_simulation.stop()
         if self._hass is not None and self._signal_issue_problem is not None:
             ir.async_delete_issue(self._hass, DOMAIN, self._weak_connection_issue_id())
             self._signal_issue_problem = None
