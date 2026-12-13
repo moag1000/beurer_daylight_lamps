@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 from typing import TYPE_CHECKING, Any
 
 import probatio as vol
@@ -56,6 +57,7 @@ DEFAULT_THERAPY_GOAL = 30
 DEFAULT_ADAPTIVE_LIGHTING = True
 
 MANUAL_MAC = "manual"
+_MAC_PATTERN = re.compile(r"(?:[0-9A-F]{2}:){5}[0-9A-F]{2}")
 
 
 class BeurerConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -250,7 +252,9 @@ class BeurerConfigFlow(ConfigFlow, domain=DOMAIN):
         errors: dict[str, str] = {}
 
         if user_input is not None:
-            self._mac = user_input[CONF_MAC].strip().upper()
+            # Home Assistant's Bluetooth stack knows the lamp as AA:BB:CC:DD:EE:FF;
+            # AABBCCDDEEFF or AA-BB-... would never be found under that address
+            self._mac = format_mac(user_input[CONF_MAC].strip()).upper()
             self._name = user_input[CONF_NAME]
 
             if not self._is_valid_mac(self._mac):
@@ -531,16 +535,8 @@ class BeurerConfigFlow(ConfigFlow, domain=DOMAIN):
 
     @staticmethod
     def _is_valid_mac(mac: str) -> bool:
-        """Validate MAC address format."""
-        mac = mac.replace(":", "").replace("-", "")
-        if len(mac) != 12:
-            return False
-        try:
-            int(mac, 16)
-        except ValueError:
-            return False
-        else:
-            return True
+        """Return True for a normalized MAC address (AA:BB:CC:DD:EE:FF)."""
+        return _MAC_PATTERN.fullmatch(mac) is not None
 
 
 class BeurerOptionsFlowHandler(OptionsFlow):
