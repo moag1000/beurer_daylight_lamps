@@ -179,3 +179,32 @@ async def test_migrates_hub_of_older_versions(hass: HomeAssistant, setup_lamp) -
     devices = _hub_devices(hass)
     assert [d.config_entry_id for d in devices] == [hub_entry.entry_id]
     assert entity.device_id == devices[0].id
+
+
+async def test_person_progress_uses_goal_set_on_lamp(
+    hass: HomeAssistant, setup_lamp
+) -> None:
+    """The hub's goal follows the lamp's goal slider, not the initial options."""
+    hass.states.async_set("person.anna", "home", {"friendly_name": "Anna"})
+    lamp = await setup_lamp(MAC_1)
+    await hass.async_block_till_done()
+    _add_session(lamp, "person.anna", 15)
+    ent_reg = er.async_get(hass)
+    goal_number = ent_reg.async_get_entity_id(
+        "number", DOMAIN, "aa:bb:cc:dd:ee:01_therapy_goal"
+    )
+    progress = ent_reg.async_get_entity_id("sensor", DOMAIN, "therapy_progress_anna")
+
+    await hass.services.async_call(
+        "number",
+        "set_value",
+        {"entity_id": goal_number, "value": 60},
+        blocking=True,
+    )
+    assert await async_setup_component(hass, "homeassistant", {})
+    await hass.services.async_call(
+        "homeassistant", "update_entity", {"entity_id": progress}, blocking=True
+    )
+
+    # 15 of 60 minutes, not 15 of the default 30
+    assert hass.states.get(progress).state == "25"
