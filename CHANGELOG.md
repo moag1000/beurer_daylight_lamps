@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.41.0] - 2026-12-13
+
 ### Breaking
 
 - **Minimum Home Assistant 2026.10.0**: the Assist tools now use HA's `ToolResult`, which exists since 2026.10. On HA 2026.9, stay on v1.40.0.
