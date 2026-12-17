@@ -9,6 +9,7 @@ device, per-person sensors that survive reloading a lamp, and clean removal.
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from unittest.mock import MagicMock, patch
 
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import STATE_UNAVAILABLE
@@ -23,8 +24,13 @@ from custom_components.beurer_daylight_lamps.const import (
     THERAPY_HUB_IDENTIFIER,
 )
 from custom_components.beurer_daylight_lamps.therapy import TherapySession
-from custom_components.beurer_daylight_lamps.therapy_hub import is_hub_entry
+from custom_components.beurer_daylight_lamps.therapy_hub import (
+    async_register_hub_device,
+    hub_device_info,
+    is_hub_entry,
+)
 
+HUB = "custom_components.beurer_daylight_lamps.therapy_hub"
 MAC_1 = "AA:BB:CC:DD:EE:01"
 MAC_2 = "AA:BB:CC:DD:EE:02"
 TODAY_ANNA = "sensor.beurer_therapy_hub_anna_light_exposure_today"
@@ -208,3 +214,19 @@ async def test_person_progress_uses_goal_set_on_lamp(
 
     # 15 of 60 minutes, not 15 of the default 30
     assert hass.states.get(progress).state == "25"
+
+
+def test_hub_device_and_entities_describe_the_same_device() -> None:
+    """The device is registered with separate fields; they must match the sensors'."""
+    registry = MagicMock()
+    with patch(f"{HUB}.dr.async_get", return_value=registry):
+        async_register_hub_device(MagicMock(), MagicMock(entry_id="hub"))
+    info = hub_device_info()
+    registry.async_get_or_create.assert_called_once_with(
+        config_entry_id="hub",
+        identifiers=info["identifiers"],
+        name=info["name"],
+        manufacturer=info["manufacturer"],
+        model=info["model"],
+        entry_type=info["entry_type"],
+    )

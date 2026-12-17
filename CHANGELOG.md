@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.41.1] - 2026-12-17
+
 ### Fixed
 
 - **Sunrise or sunset kept running after a reload**: reloading a lamp (for example after renaming it or changing its options) did not stop a running simulation. It kept sending for up to an hour from the old connection and reconnected next to the new one, which could take a second Bluetooth slot. Unloading a lamp now stops the simulation, and nothing reconnects afterwards.
@@ -16,6 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Renaming a lamp could fail with "cannot connect"**: reconfigure ran the full connection test (the lamp blinks) while the integration itself held the lamp's connection. Renaming now just saves the new name and reloads the lamp. The lamp no longer blinks when you rename it.
 - **Manual MAC address without colons**: `AABBCCDDEEFF` or `AA-BB-CC-DD-EE-FF` were accepted but never found the lamp. They are now converted to `AA:BB:CC:DD:EE:FF`.
 - The *weak signal* and *frequent reconnects* repairs no longer suggest a Shelly proxy: Shelly proxies only scan passively and cannot connect to the lamp.
+- **"Bluetooth adapter at capacity" although the lamp was just off**: when no Bluetooth adapter or proxy that can connect sees the lamp (switched off or out of range), Home Assistant reports the same error as for an adapter without free slots. The integration then logged an error and opened the repair, although free slots would not have helped. It now logs *not in range or not advertising* and opens no repair.
+- **Deprecation warning for the Therapy Hub device** (HA 2026.12+): the hub device was registered in a way that stops working in HA 2027.12. No change to the device.
 
 ## [1.41.0] - 2026-12-13
 

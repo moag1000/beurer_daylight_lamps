@@ -2677,6 +2677,16 @@ class BeurerInstance:
             self._ble_device = device
         return self._ble_device
 
+    def _seen_by_connectable_scanner(self) -> bool:
+        """Return True if a scanner that can connect currently sees the lamp."""
+        return (
+            self._hass is not None
+            and bluetooth.async_ble_device_from_address(
+                self._hass, self._mac, connectable=True
+            )
+            is not None
+        )
+
     async def _setup_after_connect(self) -> bool:  # noqa: PLR0912, PLR0915
         """Set up characteristics, notifications, and initial state after GATT connect.
 
@@ -2871,13 +2881,25 @@ class BeurerInstance:
             )
             self._clear_adapter_full_issue()
         except BleakOutOfConnectionSlotsError as err:
-            LOGGER.error(
-                "BLE adapter at connection-slot capacity for %s: %s (Bluetooth: %s)",
-                self._mac,
-                err,
-                self.reachability(),
-            )
-            self._raise_adapter_full_issue()
+            if self._seen_by_connectable_scanner():
+                LOGGER.error(
+                    "BLE adapter at connection-slot capacity for %s: %s (Bluetooth: %s)",
+                    self._mac,
+                    err,
+                    self.reachability(),
+                )
+                self._raise_adapter_full_issue()
+            else:
+                # Home Assistant raises the same error when no scanner that can
+                # connect sees the lamp (switched off, out of range). Free slots
+                # would not help, so no "adapter at capacity" repair.
+                LOGGER.warning(
+                    "Beurer %s not in range or not advertising: %s (Bluetooth: %s)",
+                    self._mac,
+                    err,
+                    self.reachability(),
+                )
+                self._clear_adapter_full_issue()
         except BleakAbortedError as err:
             LOGGER.warning(
                 "Connection to %s aborted by device or adapter: %s (Bluetooth: %s)",

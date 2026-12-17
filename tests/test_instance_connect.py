@@ -233,6 +233,10 @@ class TestConnect:
                 f"{M}.establish_connection",
                 new=AsyncMock(side_effect=BleakOutOfConnectionSlotsError("full")),
             ),
+            patch(
+                f"{M}.bluetooth.async_ble_device_from_address",
+                return_value=inst._ble_device,
+            ),
         ):
             assert not await inst.connect()
         issue = issues.async_get_issue(DOMAIN, "adapter_full_aabbccddeeff")
@@ -251,6 +255,26 @@ class TestConnect:
             inst._client = None
             assert await inst.connect()
         assert issues.async_get_issue(DOMAIN, "adapter_full_aabbccddeeff") is None
+
+    async def test_lamp_out_of_range_is_not_a_full_adapter(
+        self, hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """HA raises the out-of-slots error also when no scanner sees the lamp."""
+        inst = make_instance(hass=hass)
+        inst.disconnect = AsyncMock()
+        inst._raise_adapter_full_issue()  # left over from an earlier attempt
+        with (
+            patch(
+                f"{M}.establish_connection",
+                new=AsyncMock(side_effect=BleakOutOfConnectionSlotsError("no backend")),
+            ),
+            patch(f"{M}.bluetooth.async_ble_device_from_address", return_value=None),
+        ):
+            assert not await inst.connect()
+        issue_id = "adapter_full_aabbccddeeff"
+        assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None
+        assert "not in range or not advertising" in caplog.text
+        assert "capacity" not in caplog.text
 
     def test_issue_helpers_without_hass(self) -> None:
         inst = make_instance()
@@ -350,6 +374,10 @@ async def test_adapter_full_fix_flow_shows_placeholders(hass: HomeAssistant) -> 
         patch(
             f"{M}.establish_connection",
             new=AsyncMock(side_effect=BleakOutOfConnectionSlotsError("full")),
+        ),
+        patch(
+            f"{M}.bluetooth.async_ble_device_from_address",
+            return_value=inst._ble_device,
         ),
         patch.object(inst, "reachability", return_value="1 scanner, no free slots"),
     ):
