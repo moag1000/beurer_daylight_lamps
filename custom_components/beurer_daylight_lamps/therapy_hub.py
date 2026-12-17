@@ -33,6 +33,8 @@ if TYPE_CHECKING:
     from .therapy import TherapyTracker
 
 THERAPY_HUB_NAME = "Beurer Therapy Hub"
+THERAPY_HUB_MANUFACTURER = "Beurer"
+THERAPY_HUB_MODEL = "Therapy Aggregation"
 
 
 def is_hub_entry(entry: ConfigEntry) -> bool:
@@ -45,8 +47,24 @@ def hub_device_info() -> dr.DeviceInfo:
     return dr.DeviceInfo(
         identifiers={(DOMAIN, THERAPY_HUB_IDENTIFIER)},
         name=THERAPY_HUB_NAME,
-        manufacturer="Beurer",
-        model="Therapy Aggregation",
+        manufacturer=THERAPY_HUB_MANUFACTURER,
+        model=THERAPY_HUB_MODEL,
+        entry_type=dr.DeviceEntryType.SERVICE,
+    )
+
+
+def async_register_hub_device(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Create the Therapy Hub device, also while no person has sensors yet.
+
+    Passes the fields one by one: unpacking a DeviceInfo is deprecated from
+    HA 2026.12 on, and its replacement does not exist in older versions.
+    """
+    dr.async_get(hass).async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={(DOMAIN, THERAPY_HUB_IDENTIFIER)},
+        name=THERAPY_HUB_NAME,
+        manufacturer=THERAPY_HUB_MANUFACTURER,
+        model=THERAPY_HUB_MODEL,
         entry_type=dr.DeviceEntryType.SERVICE,
     )
 

@@ -28,9 +28,9 @@ from .data import BeurerConfigEntry, BeurerRuntimeData
 from .services import async_setup_services
 from .therapy_hub import (
     async_ensure_hub_entry,
+    async_register_hub_device,
     async_remove_hub_entry_if_unused,
     async_remove_legacy_hub_device,
-    hub_device_info,
     is_hub_entry,
 )
 
@@ -246,9 +246,7 @@ async def _async_entry_updated(hass: HomeAssistant, entry: BeurerConfigEntry) ->
 async def async_setup_entry(hass: HomeAssistant, entry: BeurerConfigEntry) -> bool:
     """Set up a lamp, or the Therapy Hub, from a config entry."""
     if is_hub_entry(entry):
-        dr.async_get(hass).async_get_or_create(
-            config_entry_id=entry.entry_id, **hub_device_info()
-        )
+        async_register_hub_device(hass, entry)
         await hass.config_entries.async_forward_entry_setups(entry, HUB_PLATFORMS)
         return True
 
