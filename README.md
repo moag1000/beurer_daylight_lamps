@@ -66,19 +66,22 @@ I heavily used claude as I did in other projects but focused on keeping it tight
 | Entity Type | Name | Description |
 |-------------|------|-------------|
 | **Light** | Beurer Lamp | Main light entity with all controls |
-| **Button** | Identify | Blinks lamp 3x to find it |
+| **Button** | Identify | Blinks the lamp 3 times to find it |
 | **Button** | Reconnect | Forces BLE reconnection |
 | **Button** | Sync time | Syncs HA clock to device |
 | **Button** | Start sunrise / Start sunset / Stop sunrise/sunset | One-click simulations with the settings below |
 | **Button** | Start light therapy | Full daylight until today's goal is reached, then off |
 | **Select** | Sunrise profile | Profile for *Start sunrise* (gentle, natural, energize, therapy) |
+| **Select** | Therapy user | Person (`person` entity) whose therapy minutes this lamp counts; feeds the Therapy Hub's per-person sensors |
 | **Number** | Sunrise duration / Sunset duration | Durations for the buttons (1-60 min) |
 | **Select** | Effect | Dropdown for light effects |
-| **Number** | White brightness | Slider 0-100% |
-| **Number** | Color brightness | Slider 0-100% |
+| **Number** | White brightness | Slider 1-100% |
+| **Number** | Color brightness | Slider 1-100% |
 | **Number** | Timer | Auto-off timer 0-120 min (0 = off, works in both modes) |
 | **Number** | Daily light goal | Configurable daily exposure goal (5-120 min) |
-| **Sensor** | Signal strength | RSSI in dBm (disabled by default) |
+| **Sensor** | Signal strength | RSSI in dBm (diagnostic, disabled by default) |
+| **Sensor** | Last BLE notification | Last raw notification from the lamp as hex (diagnostic) |
+| **Sensor** | Last time sync | When the lamp clock was last synced (diagnostic) |
 | **Sensor** | Light exposure today | Minutes of bright light today |
 | **Sensor** | Light exposure this week | Minutes of bright light this week |
 | **Sensor** | Daily goal progress | Percentage of daily goal completed |
@@ -86,11 +89,11 @@ I heavily used claude as I did in other projects but focused on keeping it tight
 | **Binary Sensor** | Connected | BLE connection status |
 | **Binary Sensor** | Bluetooth reachable | Device seen by any adapter |
 | **Binary Sensor** | Daily goal reached | True when daily exposure goal is met |
-| **Event** | Lamp event | Timer finished/cancelled, sleep timer finished, sunrise/sunset finished |
+| **Event** | Lamp event | Timer finished/cancelled, sleep timer finished, sunrise/sunset finished, light therapy session finished |
 | **Switch** | Feedback sound | Enable/disable device beep on button press |
-| **Switch** | Fade | Enable/disable smooth brightness transitions |
+| **Switch** | Fade transitions | Enable/disable the lamp's own smooth brightness transitions (not on WL75) |
 | **Switch** | Adaptive Lighting | Only if [Adaptive Lighting](https://github.com/basnijholt/adaptive-lighting) is installed. Off, during a therapy session and while an effect plays, Adaptive Lighting leaves the lamp alone (`set_manual_control`); afterwards it takes over again. |
-| **Sensor** | Reconnect count | Total BLE reconnections since startup (diagnostic, disabled) |
+| **Sensor** | Reconnection count | Total BLE reconnections since startup (diagnostic, disabled) |
 | **Sensor** | Command success rate | Percentage of successful BLE commands (diagnostic, disabled) |
 | **Sensor** | Connection uptime | Seconds since current connection established (diagnostic, disabled) |
 
@@ -104,7 +107,18 @@ I heavily used claude as I did in other projects but focused on keeping it tight
 | **Number** | Speaker volume | Speaker volume slider 0-10 (WL90 only) |
 | **Switch** | Alarm 1-3 | Enable/disable an alarm slot (WL75: 2 slots, WL90: 3 slots) |
 | **Time** | Alarm 1-3 time | Wake-up time of an alarm slot, written to the lamp on change |
-| **Sensor** | Last time sync | When the lamp clock was last synced (all models, diagnostic) |
+
+#### Therapy Hub Entities
+
+The *Beurer Therapy Hub* entry has one set of sensors per `person` in Home Assistant:
+
+| Entity Type | Name | Description |
+|-------------|------|-------------|
+| **Sensor** | *{person}* light exposure today | The person's therapy minutes today, summed over all lamps |
+| **Sensor** | *{person}* light exposure this week | The same for the current week (from Monday) |
+| **Sensor** | *{person}* daily goal progress | Today's minutes as a percentage of the daily goal |
+
+A session counts for the person selected in the lamp's *Therapy user* select, or for the *Default therapy user* from the options when none is selected.
 
 #### Entity Notes
 
@@ -166,12 +180,14 @@ data:
 ```
 
 **Profiles:**
-| Profile | Description |
-|---------|-------------|
-| `gentle` | Slow, soft transition for sensitive users |
-| `natural` | Mimics natural sunrise timing |
-| `energize` | Faster transition with brighter end point |
-| `therapy` | Optimized for bright light exposure |
+| Profile | Color temperature | Brightness |
+|---------|-------------------|------------|
+| `gentle` | 2200K → 3500K | 5% → 60% |
+| `natural` | 2700K → 5000K | 10% → 100% |
+| `energize` | 3500K → 6500K | 20% → 100% |
+| `therapy` | 2700K → 5300K | 10% → 100% |
+
+The light changes once per minute, so the duration sets the pace for every profile. The simulation uses the RGB LEDs.
 
 #### `beurer_daylight_lamps.start_sunset`
 
@@ -216,6 +232,29 @@ data:
   sunrise_enabled: true
   sunrise_time: 20           # Start 20 min before alarm
   sunrise_brightness: 50
+```
+
+#### `beurer_daylight_lamps.set_therapy_user`
+
+Set the person a lamp's therapy minutes count for (same as the lamp's *Therapy user* select).
+
+```yaml
+action: beurer_daylight_lamps.set_therapy_user
+data:
+  entity_id: light.beurer_tl100
+  person: person.alex
+```
+
+#### `beurer_daylight_lamps.send_raw_command` (expert, admin only)
+
+Send raw protocol bytes to the lamp, for reverse engineering. See [docs/PROTOCOL.md](docs/PROTOCOL.md).
+
+```yaml
+action: beurer_daylight_lamps.send_raw_command
+target:
+  entity_id: light.beurer_tl100
+data:
+  command: "33 01 1E"  # timer value: white mode, 30 minutes
 ```
 
 #### `beurer_daylight_lamps.sync_time`
@@ -265,6 +304,8 @@ cp -r custom_components/beurer_daylight_lamps ~/.homeassistant/custom_components
 4. Restart Home Assistant
 5. (Optional) Remove the integration folder from `custom_components/`
 
+Deleting a lamp also deletes its stored therapy history. The Therapy Hub entry is removed together with the last lamp.
+
 ## Setup
 
 ### Automatic Discovery (recommended)
@@ -281,6 +322,10 @@ cp -r custom_components/beurer_daylight_lamps ~/.homeassistant/custom_components
 2. Search for "Beurer Daylight Lamps"
 3. Select your lamp from the list or enter MAC address manually
 4. The lamp will blink to confirm - click "Yes" if it blinked
+
+### Reconfigure
+
+To rename a lamp, open its entry and choose **Reconfigure**. The new name is saved and the lamp is reloaded; it does not blink.
 
 ### Options
 
@@ -311,7 +356,7 @@ Shelly Bluetooth proxies only scan passively: they see the lamp but cannot conne
 | ESP32 Variant | Works? | Notes |
 |---------------|--------|-------|
 | **ESP32-S3** | ✅ Yes | **Recommended** - Dual-core Xtensa, best WiFi/BLE coexistence |
-| ESP32-WROOM-32 | ✅ Yes | Dual-core Xtensa, works with BLE 5.0 fix |
+| ESP32-WROOM-32 | ⚠️ Untested | Dual-core Xtensa, BLE 4.2 only, should work |
 | ESP32-C3 | ❌ No | Single-core RISC-V, WiFi/BLE conflicts |
 | ESP32-C6 | ❌ No | Single-core RISC-V, same issues as C3 |
 
@@ -454,7 +499,7 @@ Wake up naturally with a sunrise simulation followed by bright light therapy.
 
 - Gradual warm-to-cool transition (2700K -> 5300K)
 - Configurable sunrise duration (0-30 min)
-- Therapy session at full brightness (10-60 min)
+- Therapy session at full brightness (10-60 min), optionally ending early once the *Daily goal reached* sensor turns on
 - Schedule: Workdays, weekends, or every day
 - End behavior: Off, stay on, or switch to reading light
 
@@ -632,7 +677,7 @@ This integration uses **Bluetooth Low Energy (BLE)** for communication:
   - 5 minutes when light is off (save resources)
   - 15 minutes when device unavailable (minimal polling)
 - **Command Timing**: Commands are rate-limited to 100ms minimum between sends to prevent overwhelming the device.
-- **Mode Changes**: Mode switches (white <-> RGB) include a 500ms delay to allow the hardware to stabilize.
+- **Mode Changes**: Mode switches (white <-> RGB) wait 500ms, plus a 1 s settle time before the next color, brightness or effect command, so the firmware does not crash.
 
 ### Latency Expectations
 
@@ -658,7 +703,7 @@ This integration uses **Bluetooth Low Energy (BLE)** for communication:
 
 5. **Light exposure tracking resets daily**: The therapy/exposure tracking resets at local midnight. Sessions of the last 7 days are kept (also across restarts); older history is not retained.
 
-6. **Simulation requires connection**: Sunrise/sunset simulations require an active BLE connection. If the connection drops, the simulation will pause and resume when reconnected.
+6. **Simulation requires connection**: Sunrise/sunset simulations send one step per minute over Bluetooth. If the connection drops, the simulation keeps its schedule and retries each step, so steps that do not reach the lamp are skipped. After 8 failed steps in a row (sunrise) or 5 (sunset) it stops.
 
 7. **Color temperature approximation**: The lamp has no adjustable white. Color temperatures below 5000K are approximated with RGB and may vary slightly from true Kelvin values; 5000K and above use the fixed native white LEDs (about 5300K on the TL100).
 
