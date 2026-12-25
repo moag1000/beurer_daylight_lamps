@@ -1,10 +1,10 @@
-# Beurer TL100 BLE Protocol Documentation
+# Beurer BLE Protocol Documentation
 
-This document describes the Bluetooth Low Energy (BLE) protocol used by Beurer TL daylight therapy lamps.
+This document describes the Bluetooth Low Energy (BLE) protocol of the Beurer TL daylight therapy lamps and the WL90 Wake-up Light, which share one protocol family. The WL75 uses its own protocol, see [WL75 Protocol](#wl75-protocol-contributed-by-bigdi).
 
 ## Communication Architecture
 
-The Beurer LightUp APK v2.1 uses **Bluetooth Classic SPP** (RFCOMM UUID `00001101-0000-1000-8000-00805F9B34FB`) for data transfer. However, the device is **dual-mode** (Classic BT + BLE), and the packet format is identical regardless of transport. This integration uses **BLE GATT** for compatibility with Home Assistant's Bluetooth stack and ESPHome/Shelly Bluetooth Proxies.
+The Beurer LightUp APK v2.1 uses **Bluetooth Classic SPP** (RFCOMM UUID `00001101-0000-1000-8000-00805F9B34FB`) for data transfer. However, the device is **dual-mode** (Classic BT + BLE), and the packet format is identical regardless of transport. This integration uses **BLE GATT** for compatibility with Home Assistant's Bluetooth stack and ESPHome Bluetooth Proxies (Shelly proxies only scan passively and cannot connect).
 
 ### APK Internal Architecture
 
@@ -34,9 +34,9 @@ Key classes in the APK:
 
 | Constant | Value | Our Implementation |
 |----------|-------|--------------------|
-| Command timeout | 6 seconds | No explicit timeout (relies on BLE stack) |
+| Command timeout | 6 seconds | 6 seconds per BLE write (`COMMAND_TIMEOUT`) |
 | Polling interval | 60 seconds | 30s (on) / 300s (off) / 900s (unavail.) adaptive |
-| Poll initial delay | 300ms | 2s (background task) |
+| Poll initial delay | 300ms | First connection 2s after setup (background task) |
 | Read buffer | 2048 bytes | BLE MTU-based |
 | Read interval | 100ms | BLE notification-based (push) |
 
@@ -269,7 +269,7 @@ The APK always sends `CMD 0x00` before any other command. The device responds wi
 | Response Value (data[8]) | Meaning |
 |--------------------------|---------|
 | 2 | Permission granted - full control |
-| Other | Permission denied - another device may be connected |
+| Other | Permission denied - the lamp may be locked by another connection |
 
 ## Time Sync (CMD 0x01)
 
@@ -279,8 +279,17 @@ Syncs the current date/time to the device clock. The APK sends this on every con
 Payload: [SEC, MIN, HOUR, WEEKDAY, DAY, MONTH, YEAR-2000]
 ```
 
-- WEEKDAY: 1=Monday, 7=Sunday (ISO 8601)
-- YEAR: Offset from 2000 (e.g., 2026 = 26)
+| Byte | Description | Range |
+|------|-------------|-------|
+| SEC | Current second | 0-59 |
+| MIN | Current minute | 0-59 |
+| HOUR | Current hour (24h) | 0-23 |
+| WEEKDAY | Day of week | 1=Monday, 7=Sunday (ISO 8601) |
+| DAY | Day of month | 1-31 |
+| MONTH | Month | 1-12 |
+| YEAR | Offset from 2000 | e.g., 26 for 2026 |
+
+The integration also sends it on every connect and once a day.
 
 ## Device Settings (CMD 0x02 / CMD 0x12)
 
@@ -292,7 +301,7 @@ Send `[0x12]` to query settings. Response `RESP 0xE2`:
 |------|-------|--------|
 | data[8] | Display setting | Device-specific |
 | data[9] | Date format | Device-specific |
-| data[10] | Time format | Device-specific |
+| data[10] | Time format | 0 or 1 (12h/24h) |
 | data[11] | Feedback sound | 0=enabled, 1=disabled (inverted!) |
 | data[12] | Fade transitions | 0=enabled, 1=disabled (inverted!) |
 
@@ -312,7 +321,7 @@ Status notifications (version 1 and 2) contain timer state at bytes 11-12:
 | Byte | Field | Values |
 |------|-------|--------|
 | data[11] | Timer enabled | 0=inactive, 1=active |
-| data[12] | Timer minutes | Remaining minutes (only valid when enabled) |
+| data[12] | Timer minutes | Remaining minutes when enabled (1-120); 120 = default when inactive |
 
 ## Timer End Notifications
 
@@ -345,15 +354,17 @@ The timer functionality uses three commands:
 
 ```yaml
 # Step 1: Toggle timer on
-service: beurer_daylight_lamps.send_raw_command
+action: beurer_daylight_lamps.send_raw_command
+target:
+  entity_id: light.beurer_tl100
 data:
-  device_id: "abc123..."
   command: "38 01"
 
 # Step 2: Set duration to 30 minutes
-service: beurer_daylight_lamps.send_raw_command
+action: beurer_daylight_lamps.send_raw_command
+target:
+  entity_id: light.beurer_tl100
 data:
-  device_id: "abc123..."
   command: "33 01 1E"
 ```
 
@@ -361,110 +372,41 @@ data:
 
 ```yaml
 # Step 1: Toggle timer on
-service: beurer_daylight_lamps.send_raw_command
+action: beurer_daylight_lamps.send_raw_command
+target:
+  entity_id: light.beurer_tl100
 data:
-  device_id: "abc123..."
   command: "38 02"
 
 # Step 2: Set duration to 60 minutes
-service: beurer_daylight_lamps.send_raw_command
+action: beurer_daylight_lamps.send_raw_command
+target:
+  entity_id: light.beurer_tl100
 data:
-  device_id: "abc123..."
   command: "33 02 3C"
 ```
 
-### Using the set_timer Service
+### Using the set_timer Action
 
-The integration provides a convenient service that handles both commands:
+The integration provides an action that handles both commands:
 
 ```yaml
-service: beurer_daylight_lamps.set_timer
+action: beurer_daylight_lamps.set_timer
+target:
+  entity_id: light.beurer_tl100
 data:
-  device_id: "abc123..."
   minutes: 45
 ```
 
 ### Cancel Timer
 
 ```yaml
-service: beurer_daylight_lamps.send_raw_command
+action: beurer_daylight_lamps.send_raw_command
+target:
+  entity_id: light.beurer_tl100
 data:
-  device_id: "abc123..."
   command: "36 01"  # White mode, use "36 02" for RGB mode
 ```
-
-## Timer State in Notifications (APK Discovery)
-
-Status response packets (both White and RGB) include timer state:
-
-| Offset | Field | Values |
-|--------|-------|--------|
-| data[11] | Timer enabled | 0x00 = off, 0x01 = active |
-| data[12] | Timer minutes | Duration in minutes (1-120), 120 = default when inactive |
-
-### Timer End Notifications (Unsolicited)
-
-When a timer expires, the device sends a short notification:
-
-| data[7] | Name | data[8] Values |
-|---------|------|---------------|
-| 0xEB | Light timer end | 1 = light turned off, 2 = timer cancelled |
-| 0xEC | Moonlight timer end | 1 = light turned off, 2 = timer cancelled |
-
-## Time Sync Command (0x01) — APK Discovery
-
-Sync the current time from host to device:
-
-```
-Payload: [0x01, SECOND, MINUTE, HOUR, WEEKDAY, DAY, MONTH, YEAR]
-```
-
-| Byte | Description | Range |
-|------|-------------|-------|
-| SECOND | Current second | 0-59 |
-| MINUTE | Current minute | 0-59 |
-| HOUR | Current hour (24h) | 0-23 |
-| WEEKDAY | Day of week | 1=Mon, 7=Sun |
-| DAY | Day of month | 1-31 |
-| MONTH | Month | 1-12 |
-| YEAR | Year offset | year - 2000 (e.g., 26 for 2026) |
-
-## Device Settings Commands (0x02, 0x12) — APK Discovery
-
-### Query Settings (0x12)
-
-```
-Payload: [0x12]
-Response: data[7]=0xE2, data[8..12] = settings
-```
-
-### Write Settings (0x02)
-
-```
-Payload: [0x02, DISPLAY, DATE_FORMAT, TIME_FORMAT, FEEDBACK, FADE]
-Response: data[7]=0xF2 (confirmation)
-```
-
-| Byte | Field | Values |
-|------|-------|--------|
-| DISPLAY | Display mode | Device-specific |
-| DATE_FORMAT | Date format | Device-specific |
-| TIME_FORMAT | Time format | 0 or 1 (12h/24h) |
-| FEEDBACK | Button beep | 0 = enabled, 1 = disabled (inverted!) |
-| FADE | Smooth transitions | 0 = enabled, 1 = disabled (inverted!) |
-
-**Note:** Feedback and Fade values are inverted in the protocol: 0 means ON, 1 means OFF.
-
-## Device Permission Check (0x00) — APK Discovery
-
-The first command after connecting. The device must respond with value `2` to allow control.
-
-```
-Send:     [0x00]
-Response: data[7]=0xF0, data[8]=2 (permission granted)
-```
-
-If the response is not `2`, the device may be locked by another connection.
 
 ## Device Model Differences (from APK)
 
@@ -545,21 +487,24 @@ These commands were observed from the TL100 firmware but have **no corresponding
 
 The integration includes a `send_raw_command` service for sending arbitrary BLE commands directly from the Home Assistant interface.
 
-### Using Developer Tools → Services
+### Using Developer tools → Actions
 
-1. Go to **Settings → Developer Tools → Services**
+The action is restricted to Home Assistant administrators (automations and scripts may use it).
+
+1. Open **Developer tools → Actions**
 2. Search for `beurer_daylight_lamps.send_raw_command`
 3. Fill in the fields:
-   - **device_id**: Your lamp's device ID (find in Settings → Devices → Beurer Lamp → Device Info)
+   - **Targets**: your lamp's light entity (or its device)
    - **command**: Hex bytes, e.g., `36 01` or `3601`
-4. Click "Call Service"
+4. Click "Perform action"
 
 ### YAML Example
 
 ```yaml
-service: beurer_daylight_lamps.send_raw_command
+action: beurer_daylight_lamps.send_raw_command
+target:
+  entity_id: light.beurer_tl100
 data:
-  device_id: "abc123..."  # Your device ID
   command: "36 01"        # Test unknown command
 ```
 
@@ -611,27 +556,30 @@ Notification from AA:BB:CC:DD:EE:FF: feef0a0fabaa...
 
 ```yaml
 # Test unknown command 0x39
-service: beurer_daylight_lamps.send_raw_command
+action: beurer_daylight_lamps.send_raw_command
+target:
+  entity_id: light.beurer_tl100
 data:
-  device_id: "abc123..."
   command: "39 01"
 ```
 
 ```yaml
 # Test unknown command 0x3E
-service: beurer_daylight_lamps.send_raw_command
+action: beurer_daylight_lamps.send_raw_command
+target:
+  entity_id: light.beurer_tl100
 data:
-  device_id: "abc123..."
   command: "3E 01"
 ```
 
-**For timer functionality, use the dedicated service:**
+**For timer functionality, use the dedicated action:**
 
 ```yaml
 # Set 45-minute timer (works in both White and RGB mode)
-service: beurer_daylight_lamps.set_timer
+action: beurer_daylight_lamps.set_timer
+target:
+  entity_id: light.beurer_tl100
 data:
-  device_id: "abc123..."
   minutes: 45
 ```
 
@@ -645,8 +593,8 @@ For more advanced testing, use the standalone Python sniffer tool:
 python tools/ble_sniffer.py AA:BB:CC:DD:EE:FF
 
 # Commands:
->>> probe          # Test all unknown commands
->>> raw 3E 1E      # Send raw bytes (e.g., timer 30min)
->>> raw 36 01      # Test unknown command 0x36
+>>> probe          # Try commands 0x33-0x39 with 0x00/0x01
+>>> raw 33 01 1E   # Send raw bytes (e.g., timer value 30 min, white mode)
+>>> raw 3E 01      # Test unknown command 0x3E
 >>> status         # Get current status
 ```
