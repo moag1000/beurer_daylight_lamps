@@ -198,16 +198,16 @@
         },
         "number": {
             "white_brightness": {
-                "name": "Weiss Helligkeit"
+                "name": "Helligkeit Weiß"
             },
             "color_brightness": {
-                "name": "Farb Helligkeit"
+                "name": "Helligkeit Farbe"
             },
             "timer": {
                 "name": "Timer"
             },
             "therapy_goal": {
-                "name": "Taegliches Lichtziel"
+                "name": "Tägliches Lichtziel"
             },
             "radio_volume": {
                 "name": "Radiolautstärke"
@@ -232,10 +232,10 @@
         },
         "sensor": {
             "rssi": {
-                "name": "Signalstaerke"
+                "name": "Signalstärke"
             },
             "last_notification": {
-                "name": "Letzte BLE Benachrichtigung"
+                "name": "Letzte BLE-Benachrichtigung"
             },
             "therapy_today": {
                 "name": "Lichtexposition heute"
@@ -300,16 +300,16 @@
                 "name": "Tastenton"
             },
             "fade": {
-                "name": "Sanfter Uebergang"
+                "name": "Sanfter Übergang"
             },
             "alarm_1": {
-                "name": "Alarm 1"
+                "name": "Wecker 1"
             },
             "alarm_2": {
-                "name": "Alarm 2"
+                "name": "Wecker 2"
             },
             "alarm_3": {
-                "name": "Alarm 3"
+                "name": "Wecker 3"
             }
         },
         "event": {
@@ -374,7 +374,7 @@
         },
         "set_timer": {
             "name": "Timer setzen",
-            "description": "Setzt einen Auto-Aus-Timer auf der Lampe. Funktioniert im Weiss- und RGB-Modus. Hinweis: Timer wird beim Moduswechsel automatisch abgebrochen.",
+            "description": "Setzt einen Auto-Aus-Timer auf der Lampe. Funktioniert im Weiß- und RGB-Modus. Hinweis: Timer wird beim Moduswechsel automatisch abgebrochen.",
             "fields": {
                 "minutes": {
                     "name": "Minuten",

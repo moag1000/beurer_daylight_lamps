@@ -25,7 +25,7 @@ body:
     attributes:
       label: Lamp Model
       description: Which Beurer lamp model are you using?
-      placeholder: "e.g., TL100, TL50"
+      placeholder: "e.g., TL100, WL75"
     validations:
       required: true
 
@@ -34,7 +34,7 @@ body:
     attributes:
       label: Home Assistant Version
       description: What version of Home Assistant are you running?
-      placeholder: "e.g., 2024.12.0"
+      placeholder: "e.g., 2026.12.0"
     validations:
       required: true
 
@@ -43,7 +43,7 @@ body:
     attributes:
       label: Integration Version
       description: What version of this integration are you using?
-      placeholder: "e.g., 1.4.0"
+      placeholder: "e.g., 1.41.1"
     validations:
       required: true
 

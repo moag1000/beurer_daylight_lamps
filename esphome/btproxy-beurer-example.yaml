@@ -6,7 +6,7 @@
 #
 # HARDWARE COMPATIBILITY:
 #   ESP32-S3:     ✅ Recommended (dual-core Xtensa)
-#   ESP32-WROOM:  ✅ Works (dual-core Xtensa)
+#   ESP32-WROOM:  ⚠️ Untested, should work (dual-core Xtensa, BLE 4.2 only)
 #   ESP32-C3:     ❌ Does NOT work (single-core RISC-V)
 #   ESP32-C6:     ❌ Does NOT work (single-core RISC-V)
 #

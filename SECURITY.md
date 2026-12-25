@@ -4,8 +4,10 @@
 
 | Version | Supported          |
 | ------- | ------------------ |
-| 1.33.x  | :white_check_mark: |
-| < 1.33  | :x:                |
+| 1.41.x  | :white_check_mark: |
+| < 1.41  | :x:                |
+
+Only the latest release gets fixes. Users on older Home Assistant versions can stay on the release named in the README's *Requirements*, but it gets no security updates.
 
 ## Reporting a Vulnerability
 

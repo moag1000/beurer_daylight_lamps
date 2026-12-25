@@ -27,6 +27,7 @@ Home-Assistant-Integration für Beurer Tageslichtlampen und Wake-up-Lights über
 - ✨ Lichteffekte, getrennte Helligkeit für Weiß und Farbe, Auto-Aus-Timer
 - 🌅 Sonnenaufgangs- und Sonnenuntergangs-Simulation als Dienst
 - 📊 Lichttherapie-Tracking: Minuten heute und diese Woche, Tagesziel mit Fortschritt (bleibt über Neustarts erhalten)
+- 👥 Pro Person: Wählst du an der Lampe eine *Therapie-Person*, summiert der **Beurer Therapy Hub** (ein eigener Eintrag, den Home Assistant mit der ersten Lampe anlegt und mit der letzten entfernt) die Minuten jeder Person über alle Lampen
 - ⏰ WL75/WL90: Radio, Lautstärke, Wecker an/aus und Weckzeiten direkt im Dashboard
 - 🔔 Lampen-Ereignisse (Timer abgelaufen, Sonnenaufgang beendet, …) als Event-Entität
 - 🤖 Eigene Trigger und Bedingungen im Automations-Editor, Sprachsteuerung über Assist
@@ -59,6 +60,8 @@ Den Ordner `custom_components/beurer_daylight_lamps` in das Verzeichnis `custom_
 
 Alternativ: **Einstellungen** → **Geräte & Dienste** → **Integration hinzufügen** → „Beurer Daylight Lamps“, Lampe auswählen oder MAC-Adresse eingeben.
 
+Umbenennen: Eintrag der Lampe öffnen → **Neu konfigurieren**. Der neue Name wird gespeichert und die Lampe neu geladen, sie blinkt dabei nicht.
+
 > Die Lampe kann nur eine Bluetooth-Verbindung gleichzeitig halten. Die Beurer-App „LightUp“ kann nicht parallel genutzt werden.
 
 ### Optionen
@@ -67,29 +70,34 @@ Alternativ: **Einstellungen** → **Geräte & Dienste** → **Integration hinzuf
 
 | Option | Standard | Beschreibung |
 |--------|----------|--------------|
-| Tägliches Lichttherapie-Ziel | 30 min | Ziel für „Tagesziel Fortschritt“ und „Tagesziel erreicht“ (5–120 min). Gleicher Wert wie die Zahl-Entität „Tägliches Lichtziel“. |
-| Adaptive Lighting standardmäßig aktivieren | an | Startzustand des Adaptive-Lighting-Schalters für neu hinzugefügte Lampen |
-| Standard-Therapienutzer | – | Person, der Therapie-Sitzungen zugeordnet werden, wenn an der Lampe niemand gewählt ist |
+| Tägliches Lichttherapie-Ziel | 30 min | Ziel für „Tagesfortschritt“ und „Tagesziel erreicht“ (5–120 min). Gleicher Wert wie die Zahl-Entität „Tägliches Lichtziel“. |
+| Adaptive Beleuchtung standardmäßig aktivieren | an | Startzustand des Schalters „Adaptive Beleuchtung“ für neu hinzugefügte Lampen |
+| Standard-Therapie-Person | – | Person, der Therapie-Sitzungen zugeordnet werden, wenn an der Lampe niemand gewählt ist |
 
 ## Entitäten
 
 | Typ | Name | Beschreibung |
 |-----|------|--------------|
 | Licht | Lampe | Hauptentität mit allen Lichtfunktionen |
-| Taste | Identifizieren / Neu verbinden / Uhrzeit synchronisieren | Blinken, Bluetooth neu verbinden, Uhr der Lampe stellen |
-| Taste | Sonnenaufgang starten / Sonnenuntergang starten / stoppen | Simulation mit einem Klick, mit den Einstellungen unten |
+| Taste | Identifizieren / Neu verbinden / Zeit synchronisieren | Blinken, Bluetooth neu verbinden, Uhr der Lampe stellen |
+| Taste | Sonnenaufgang starten / Sonnenuntergang starten / Sonnenauf-/-untergang stoppen | Simulation mit einem Klick, mit den Einstellungen unten |
 | Taste | Lichttherapie starten | Volles Tageslicht, bis das Tagesziel erreicht ist, dann aus |
-| Auswahl | Sonnenaufgang-Profil | Profil für „Sonnenaufgang starten“ (sanft, natürlich, Energie, Therapie) |
+| Auswahl | Sonnenaufgang-Profil | Profil für „Sonnenaufgang starten“ (Sanft, Natürlich, Energie, Therapie) |
+| Auswahl | Therapie-Person | Person, für die die Therapie-Minuten dieser Lampe zählen (für den Therapy Hub) |
 | Zahl | Dauer Sonnenaufgang / Sonnenuntergang | Dauer für die Tasten (1–60 min) |
 | Auswahl | Effekt | Lichteffekte |
-| Zahl | Helligkeit Weiß / Farbe, Timer, Tägliches Lichtziel | |
-| Sensor | Lichttherapie heute / diese Woche, Tagesziel Fortschritt | Lichttherapie-Tracking |
+| Zahl | Helligkeit Weiß / Helligkeit Farbe, Timer, Tägliches Lichtziel | Helligkeit 1–100 %, Timer 0–120 min (0 = aus), Ziel 5–120 min |
+| Sensor | Lichtexposition heute / diese Woche, Tagesfortschritt | Lichttherapie-Tracking |
 | Sensor | Fortschritt Sonnenauf-/-untergang | Fortschritt einer laufenden Simulation (0–100 %), Attribut `simulation`: Sonnenaufgang, Sonnenuntergang oder keine |
+| Sensor | Signalstärke, Letzte BLE-Benachrichtigung, Letzte Zeitsynchronisierung | Diagnose (Signalstärke standardmäßig deaktiviert) |
+| Sensor | Anzahl Wiederverbindungen, Befehlserfolgsquote, Verbindungsdauer | Diagnose, standardmäßig deaktiviert |
 | Binärsensor | Verbunden, Bluetooth erreichbar, Tagesziel erreicht | |
 | Ereignis | Lampen-Ereignis | Timer abgelaufen/abgebrochen, Einschlaf-Timer abgelaufen, Sonnenauf-/-untergang beendet, Lichttherapie beendet |
-| Schalter | Signalton, Überblenden, Adaptive Lighting | Adaptive Lighting nur, wenn die Integration installiert ist: Aus, während einer Therapiesitzung und während eines Effekts lässt Adaptive Lighting die Lampe in Ruhe. |
+| Schalter | Tastenton, Sanfter Übergang, Adaptive Beleuchtung | „Sanfter Übergang“ nicht bei der WL75. „Adaptive Beleuchtung“ nur, wenn [Adaptive Lighting](https://github.com/basnijholt/adaptive-lighting) installiert ist: Aus, während einer Therapiesitzung und während eines Effekts lässt Adaptive Lighting die Lampe in Ruhe. |
 
-**Zusätzlich bei WL75/WL90:** Mediaplayer UKW-Radio (WL90 auch Bluetooth-Lautsprecher), Lautstärke-Regler, Schalter „Wecker 1–3“ und Uhrzeit-Entitäten „Wecker 1–3 Uhrzeit“ (WL75: 2 Wecker, WL90: 3 Wecker).
+**Zusätzlich bei WL75/WL90:** Mediaplayer UKW-Radio (WL90 auch Bluetooth-Lautsprecher), Radiolautstärke (WL90 auch Lautsprecherlautstärke), Schalter „Wecker 1–3“ und Uhrzeit-Entitäten „Wecker 1–3 Uhrzeit“ (WL75: 2 Wecker, WL90: 3 Wecker).
+
+**Therapy Hub:** pro Person die Sensoren „*Person* Lichtexposition heute“, „… diese Woche“ und „… Tagesfortschritt“, summiert über alle Lampen.
 
 ## Dienste
 
@@ -101,7 +109,9 @@ Alternativ: **Einstellungen** → **Geräte & Dienste** → **Integration hinzuf
 | `beurer_daylight_lamps.start_sunset` | Sonnenuntergang starten (Dauer, End-Helligkeit) |
 | `beurer_daylight_lamps.stop_simulation` | Laufende Simulation stoppen |
 | `beurer_daylight_lamps.set_alarm` | Wecker einstellen (WL75/WL90) |
-| `beurer_daylight_lamps.sync_time` | Uhr der Lampe stellen (passiert auch automatisch) |
+| `beurer_daylight_lamps.sync_time` | Uhr der Lampe stellen (passiert auch bei jeder Verbindung und einmal täglich) |
+| `beurer_daylight_lamps.set_therapy_user` | Therapie-Person einer Lampe setzen (wie die Auswahl „Therapie-Person“) |
+| `beurer_daylight_lamps.send_raw_command` | Rohe Protokoll-Bytes senden, nur für Administratoren (Reverse Engineering, siehe [PROTOCOL.md](docs/PROTOCOL.md)) |
 
 ## Automationen: Trigger und Bedingungen
 
@@ -141,7 +151,7 @@ Sprachassistenten mit LLM (Assist-API) bekommen Werkzeuge für Lampen, die für 
 
 Fertige Automations-Vorlagen in [`blueprints/automation/beurer_daylight_lamps/`](blueprints/automation/beurer_daylight_lamps/):
 
-- **Morning Light Therapy**: Sonnenaufgang zur Weckzeit, danach Lichttherapie. Endet auf Wunsch, sobald das Tagesziel erreicht ist.
+- **Morning Light Therapy**: Sonnenaufgang zur Weckzeit, danach Lichttherapie. Endet auf Wunsch früher, sobald der Sensor „Tagesziel erreicht“ an ist.
 - **Evening Wind Down**: Abends langsam warm und dunkel
 - **Focus Work Session**: Konzentrationslicht mit optionalen Pausen
 

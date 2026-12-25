@@ -21,3 +21,5 @@ updates:
     ignore:
       # homeassistant version should match the homeassistant key in hacs.json
       - dependency-name: "homeassistant"
+      # pinned to the version Home Assistant 2026.10 uses (requirements_test.txt)
+      - dependency-name: "habluetooth"
