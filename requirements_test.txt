@@ -6,3 +6,7 @@ bleak>=2.0.0
 pyserial>=3.5
 aiousbwatcher>=1.1.1
 serialx>=0.6.2
+# Home Assistant pins habluetooth in its package_constraints.txt, which pip
+# does not read. Unpinned, pip installs habluetooth 10, which HA 2026.10 (the
+# version the test plugin installs) and the plugin's fixtures do not support.
+habluetooth==7.1.2
