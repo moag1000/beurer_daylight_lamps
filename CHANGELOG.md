@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **German entity names**: *Helligkeit Weiß*, *Helligkeit Farbe*, *Tägliches Lichtziel*, *Signalstärke* and *Sanfter Übergang* are written with umlauts, and the alarm switches are called *Wecker 1-3* like their time entities. Only the displayed names change, entity IDs stay the same.
+
+### Documentation
+
+- README (English and German) checked against the code: missing entities (*Therapy user* select, *Last BLE notification*, the Therapy Hub's per-person sensors), the *Set therapy user* and *Send raw command* actions, reconfigure, the real sunrise profile values and what a simulation does when the connection drops.
+- CONTRIBUTING, PROTOCOL and the ESPHome guide: current action syntax (`action:` with a target instead of `device_id` in `data`), Python 3.14, lint and mypy, only sensors that exist, no outdated timer notes. SECURITY lists 1.41.x as supported.
+
 ## [1.41.1] - 2026-12-17
 
 ### Fixed
