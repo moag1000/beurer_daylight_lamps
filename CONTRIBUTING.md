@@ -12,7 +12,7 @@ Thanks for your interest in contributing! This document provides guidelines for 
 
 ### Prerequisites
 
-- Python 3.11+
+- Python 3.14 (Home Assistant 2026.10, the minimum version, requires it)
 - Home Assistant development environment (optional but recommended)
 
 ### Install Dependencies
@@ -26,11 +26,17 @@ source venv/bin/activate  # On Windows: venv\Scripts\activate
 pip install -r requirements_test.txt
 ```
 
-### Running Tests
+Or run `scripts/setup`, which also installs ruff.
+
+### Running Tests and Checks
 
 ```bash
-pytest tests/ -v
+pytest tests/ -v                                  # tests
+scripts/lint                                      # ruff check + ruff format --check
+mypy custom_components/beurer_daylight_lamps --config-file pyproject.toml
 ```
+
+CI runs all three on every pull request, plus the tests against the oldest supported Home Assistant (2026.10.0) and the HACS validation.
 
 ## Code Style
 
@@ -51,7 +57,7 @@ pytest tests/ -v
    - Write clear commit messages
 
 3. **Test your changes**
-   - Run existing tests: `pytest tests/ -v`
+   - Run existing tests: `pytest tests/ -v`, then `scripts/lint` and mypy
    - Add new tests for new functionality
    - Test manually with a real device if possible
 
@@ -73,7 +79,7 @@ pytest tests/ -v
 
 ## Testing with a Real Device
 
-If you have a Beurer daylight lamp (TL50, TL70, TL80, TL90, TL100, WL90):
+If you have a Beurer daylight lamp (TL50, TL70, TL80, TL90, TL100, WL75, WL90):
 
 1. Enable debug logging in Home Assistant:
    ```yaml
@@ -132,9 +138,7 @@ was decompiled using [jadx](https://github.com/skylot/jadx).
 - `RadioItem.java` — radio preset model
 - `SettingItem.java` — device settings model
 
-The APK and decompiled sources are stored in `../beurer_capture/`:
-- `beurer LightUp_2.1_APKPure.apk` — original APK
-- `decompiled/` — jadx output
+The APK and the jadx output are not part of this repository (the maintainer keeps them in a local `beurer_capture/` folder next to it).
 
 **Note:** The APK v2.1 uses Classic BT SPP for data transfer, but the device is dual-mode.
 Newer app versions switched to BLE GATT (confirmed by bugreport analysis). The packet format
@@ -206,64 +210,61 @@ Look for patterns in the hex data - commands follow the format documented in `do
 
 The integration includes diagnostic sensors and services for testing commands directly from Home Assistant.
 
-#### Diagnostic Sensors (disabled by default)
+#### Diagnostic Sensor
 
-Enable these in **Settings → Devices → Beurer Lamp → Entities** (show disabled):
-
-| Sensor | Purpose |
-|--------|---------|
-| `Last raw notification` | All BLE notifications as hex (with history) |
-| `Last unknown notification` | Only notifications with unknown version bytes |
-| `Last notification version` | The version byte (1=white, 2=rgb, 255=off, 0=shutdown) |
+The **Last BLE notification** sensor (diagnostic, enabled by default) shows every notification from the lamp as hex. Its history in Home Assistant keeps the earlier ones. The debug log (`Notification from AA:BB:...: feef...`) shows the same data with timestamps.
 
 ### Workflow for Discovering New Features
 
-1. **Enable diagnostic sensors** in Home Assistant
-2. **Open History** for the sensors (especially "Last unknown notification")
+1. **Enable debug logging** (see above)
+2. **Open History** for the *Last BLE notification* sensor
 3. **Trigger a feature** in the Beurer "Light Up" app (Timer, Sunrise, etc.)
 4. **Check sensor history** for new data patterns
 5. **Analyze the notification** to understand the protocol
 
 ### Using the Raw Command Service
 
-Send arbitrary BLE commands via **Developer Tools → Services**:
+Send arbitrary BLE commands via **Developer tools → Actions** (Home Assistant administrators only):
 
 ```yaml
-service: beurer_daylight_lamps.send_raw_command
+action: beurer_daylight_lamps.send_raw_command
+target:
+  entity_id: light.beurer_tl100
 data:
-  device_id: "your_device_id"
   command: "33 01 1E"  # Example: Timer test
 ```
 
 ### Commands Status (after APK analysis)
 
 All commands 0x00-0x38 have been fully mapped from the APK. See `docs/PROTOCOL.md` for the
-complete reference. Only 3 commands remain unknown (not present in the APK):
+complete reference. The range 0x39-0x3F remains unknown (not present in the APK):
 
 | Cmd | Status | Notes |
 |-----|--------|-------|
 | `0x39` | Not in APK | Confirmed absent after exhaustive search of all Java source |
 | `0x3A-0x3D` | Not in APK | Entire range unimplemented in APK |
 | `0x3E` | Not in APK | Possibly TL100-specific firmware feature |
-| `0x3F` | Not in APK | Possibly timer cancel or TL100-specific firmware feature |
+| `0x3F` | Not in APK | Possibly a TL100-specific firmware feature |
 
 ### Example: Reverse Engineering the Timer
 
-1. Enable "Last raw notification" and "Last unknown notification" sensors
+1. Enable debug logging and open the *Last BLE notification* sensor history
 2. In the Beurer app, set a 30-minute timer
-3. Check the sensor history for new notification patterns
+3. Check the log or the sensor history for new notification patterns
 4. Look for a new version byte (not 1, 2, 255, or 0)
 5. Decode the payload structure
 6. Test your hypothesis with `send_raw_command`
 7. Document findings in `docs/PROTOCOL.md`
 
-### Notification Structure
+### Notification Structure (TL / WL90)
 
 ```
-Byte:  0-2    3      4-5     6        7      8         9+
-       Header Length Magic   PayLen   ?      Version   Payload...
-       FEEF0A        ABAA
+Byte:  0-2    3      4-5     6        7         8         9+
+       Header Length Magic   PayLen   Response  Version   Payload...
+       FEEF0A        ABBB
 ```
+
+The WL75 uses a different framing, see `docs/PROTOCOL.md`.
 
 - **Version 1**: White mode (byte 9: on/off, byte 10: brightness %)
 - **Version 2**: RGB mode (byte 9: on/off, byte 10: brightness, bytes 13-15: RGB, byte 16: effect)
@@ -277,7 +278,7 @@ When you discover a new command or notification:
 
 1. Update `docs/PROTOCOL.md` with the new information
 2. Add constants to `const.py` (e.g., `CMD_TIMER = 0x33`)
-3. Implement the feature in `beurer_daylight_lamps.py`
+3. Implement the feature in `beurer_daylight_lamps.py` (TL/WL90), `wl90.py` or `wl75.py`
 4. Add entities in the appropriate platform file
 5. Update `CHANGELOG.md`
 6. Submit a Pull Request!
