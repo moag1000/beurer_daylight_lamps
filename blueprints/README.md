@@ -30,7 +30,7 @@ Simulates a natural sunrise followed by bright light therapy.
 **Features:**
 - Gradual sunrise simulation (2700K → 5300K)
 - Configurable sunrise duration (0-30 min)
-- Therapy session at full brightness
+- Therapy session at full brightness, optionally ending early once the *Daily goal reached* sensor turns on
 - Schedule: workdays, weekends, or daily
 - End options: off, stay on, or reading light
 - Multi-light sync support
@@ -73,6 +73,10 @@ Sets alerting cool light for concentration.
 - Color temperature: 5000K
 - Session: 60 minutes
 - Pomodoro breaks: every 25 minutes
+
+## Optional Reconnect Button
+
+All three blueprints accept the lamp's *Reconnect* button. If set, they press it first when the lamp is unavailable.
 
 ## Multi-Light Support
 
