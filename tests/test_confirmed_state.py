@@ -1,7 +1,7 @@
 """On/off follows what the lamp reports, not only what was sent to it.
 
-Frames captured from a TL100 that went dark in the middle of a sunrise,
-reported that, and stayed "on" in Home Assistant for days.
+Frames captured from a TL100 that was switched off at the lamp during a
+sunrise, reported that, and stayed "on" in Home Assistant for days.
 """
 
 from __future__ import annotations
