@@ -103,7 +103,7 @@ class BeurerDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         Returns:
             timedelta: The polling interval to use
         """
-        # If device is unavailable, use longest interval
+        # Unavailable: the poll only looks the lamp up, without radio traffic
         if not self.instance.ble_available:
             return timedelta(seconds=POLL_INTERVAL_UNAVAILABLE)
 
@@ -129,7 +129,7 @@ class BeurerDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         This implements adaptive polling:
         - 30 seconds when light is on (responsive updates)
         - 5 minutes when light is off (save resources)
-        - 15 minutes when device unavailable (minimal polling)
+        - 60 seconds when device unavailable (only a lookup, no connection)
         """
         new_interval = self._get_adaptive_interval()
         new_state = self._get_poll_state()
@@ -266,6 +266,8 @@ class BeurerDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                         self.instance.last_time_sync,
                     )
                     await self.instance.sync_time()
+            elif self.instance.check_visible():
+                LOGGER.debug("Device %s is visible again", self.instance.mac)
             else:
                 LOGGER.debug(
                     "Skipping update - device %s not BLE available",

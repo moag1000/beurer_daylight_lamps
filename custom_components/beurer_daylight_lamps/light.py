@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import time
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -286,20 +287,23 @@ class BeurerLight(BeurerEntity, RestoreEntity, LightEntity):
                 brightness if has_brightness else self._instance.color_brightness,
             )
 
-    async def _handle_brightness_only(self, brightness: int | None) -> None:
+    async def _handle_brightness_only(
+        self, brightness: int | None, *, confirm: bool = True
+    ) -> None:
         """Handle brightness-only turn-on mode."""
+        options = {} if confirm else {"confirm": False}
         # Native white first: _color_temp_kelvin is also set when a color
         # temperature >= WHITE_MODE_THRESHOLD_KELVIN chose native white.
         if self._instance.color_mode == ColorMode.WHITE:
-            await self._instance.set_white(brightness)
+            await self._instance.set_white(brightness, **options)
         elif (
             self._color_temp_kelvin is not None
             or self._instance.color_mode == ColorMode.RGB
             or self._instance.color_on
         ):
-            await self._instance.set_color_brightness(brightness)
+            await self._instance.set_color_brightness(brightness, **options)
         else:
-            await self._instance.set_white(brightness)
+            await self._instance.set_white(brightness, **options)
 
     def _is_white_rgb(self, rgb: tuple[int, int, int]) -> bool:
         """Check if an RGB value is white-ish (from HomeKit/Siri)."""
@@ -327,15 +331,19 @@ class BeurerLight(BeurerEntity, RestoreEntity, LightEntity):
         self, start: int, target: int, duration: float, *, off: bool
     ) -> None:
         """Step the brightness from start to target over duration seconds."""
-        steps = max(1, min(FADE_MAX_STEPS, round(duration / FADE_STEP_SECONDS)))
-        interval = duration / steps
+        interval = max(FADE_STEP_SECONDS, duration / FADE_MAX_STEPS)
+        end = time.monotonic() + duration
         last = start
-        for step in range(1, steps + 1):
-            await asyncio.sleep(interval)
-            value = max(1, round(start + (target - start) * step / steps))
-            if value != last:
-                await self._handle_brightness_only(value)
+        # Follow the clock, not a step count: a slow packet skips steps instead
+        # of making the fade longer
+        while (left := end - time.monotonic()) > 0:
+            await asyncio.sleep(min(interval, left))
+            progress = min(1.0, 1 - (end - time.monotonic()) / duration)
+            value = max(1, round(start + (target - start) * progress))
+            if value not in (last, target):
+                await self._handle_brightness_only(value, confirm=False)
                 last = value
+        await self._handle_brightness_only(max(1, target), confirm=not off)
         if off:
             await self._instance.turn_off()
 

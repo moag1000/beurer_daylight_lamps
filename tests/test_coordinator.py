@@ -36,7 +36,7 @@ class TestConstants:
         """Test polling interval constants are properly defined."""
         assert POLL_INTERVAL_LIGHT_ON == 30
         assert POLL_INTERVAL_LIGHT_OFF == 300
-        assert POLL_INTERVAL_UNAVAILABLE == 900
+        assert POLL_INTERVAL_UNAVAILABLE == 60
 
 
 # =============================================================================

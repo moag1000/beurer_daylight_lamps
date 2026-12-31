@@ -125,12 +125,14 @@ from .const import (
     EVENT_TYPE_TIMER_CANCELLED,
     EVENT_TYPE_TIMER_FINISHED,
     LOGGER,
+    MAX_UNANSWERED_STATUS_REQUESTS,
     MIN_COMMAND_INTERVAL,
     MODE_CHANGE_DELAY,
     MODE_RGB,
     MODE_SWITCH_SETTLE_DELAY,
     MODE_WHITE,
     NATIVE_WHITE_KELVIN,
+    OFF_REPLIES_REQUIRED,
     POST_CONNECT_SETTLE,
     READ_CHARACTERISTIC_UUID,
     RECONNECT_BACKOFF_MULTIPLIER,
@@ -330,6 +332,10 @@ class BeurerInstance:
         self._mode: ColorMode = ColorMode.WHITE
         self._supported_effects: list[str] = list(SUPPORTED_EFFECTS)
         self._mode_switch_target: ColorMode | None = None
+        # Does the lamp itself back up the on/off state above?
+        self._off_replies: int = 0
+        self._unanswered_status_requests: int = 0
+        self._state_unconfirmed: bool = False
 
         # Connection and timing state
         self._last_command_time: float = 0.0
@@ -1016,16 +1022,13 @@ class BeurerInstance:
     async def send_command(self, *messages: list[int]) -> None:
         """Send one or more command packets as one serialized command.
 
-        Packets of one command are spaced by COMMAND_DELAY. This is the entry
-        point for code outside this class (WL75/WL90 controllers, the raw
-        command service).
+        This is the entry point for code outside this class (WL75/WL90
+        controllers, the raw command service).
 
         Raises:
             BeurerError: If a packet could not be delivered.
         """
-        for index, message in enumerate(messages):
-            if index:
-                await asyncio.sleep(COMMAND_DELAY)
+        for message in messages:
             await self._send_packet(message)
 
     @property
@@ -1033,9 +1036,10 @@ class BeurerInstance:
         """Return True if lamp is on, None if unknown/unavailable.
 
         This is derived from the internal _light_on and _color_on state.
-        Returns None when device state is unknown (not yet connected or disconnected).
+        Returns None when device state is unknown (not yet connected,
+        disconnected, or the lamp stopped answering status requests).
         """
-        if not self._available:
+        if not self._available or self._state_unconfirmed:
             return None
         return self._light_on or self._color_on
 
@@ -1172,12 +1176,20 @@ class BeurerInstance:
     async def _write(self, data: bytearray) -> None:
         """Write one packet to the connected device.
 
+        Every packet goes through here, so this is where MIN_COMMAND_INTERVAL
+        is kept: also inside a command, during the connection setup and for a
+        packet that is sent again.
+
         On a failed write the dead link is torn down, so the next send
         reconnects.
 
         Raises:
             BeurerWriteError: If the write timed out or failed.
         """
+        elapsed = time.monotonic() - self._last_command_time
+        if elapsed < MIN_COMMAND_INTERVAL:
+            await asyncio.sleep(MIN_COMMAND_INTERVAL - elapsed)
+
         if self._client is None or not self._write_uuid:
             self._command_failure_count += 1
             raise BeurerWriteError(self._device_name)
@@ -1197,6 +1209,8 @@ class BeurerInstance:
             self._command_failure_count += 1
             await self.disconnect()
             raise BeurerWriteError(self._device_name) from err
+        finally:
+            self._last_command_time = time.monotonic()
 
         self._command_success_count += 1
         # A successful GATT write proves the BLE link is alive even if the
@@ -1246,9 +1260,8 @@ class BeurerInstance:
     async def _send_packet(self, message: list[int]) -> None:
         """Send a command packet to the device.
 
-        Connects first if needed and keeps a minimum interval between
-        packets. A packet lost to a dead link (e.g. turn_off's OFF WHITE)
-        is sent once more over a fresh connection.
+        Connects first if needed. A packet lost to a dead link (e.g.
+        turn_off's OFF WHITE) is sent once more over a fresh connection.
 
         Raises:
             BeurerConnectionError: If the lamp cannot be reached.
@@ -1262,11 +1275,6 @@ class BeurerInstance:
         packet = self._frame_packet(message)
         await self._ensure_connected()
 
-        # Rate limiting: ensure minimum interval between commands
-        elapsed = time.monotonic() - self._last_command_time
-        if elapsed < MIN_COMMAND_INTERVAL:
-            await asyncio.sleep(MIN_COMMAND_INTERVAL - elapsed)
-
         try:
             await self._write(packet)
         except BeurerWriteError:
@@ -1275,8 +1283,6 @@ class BeurerInstance:
             LOGGER.warning("Retrying command to %s after link error", self._mac)
             await self._ensure_connected()
             await self._write(packet)
-        finally:
-            self._last_command_time = time.monotonic()
 
     async def _switch_to_mode(self, mode_byte: int) -> None:
         """Perform isolated mode switch with extended firmware settle.
@@ -1557,13 +1563,19 @@ class BeurerInstance:
 
     @_serialized
     async def set_color_brightness(
-        self, brightness: float | None, _from_turn_on: bool = False
+        self,
+        brightness: float | None,
+        _from_turn_on: bool = False,
+        *,
+        confirm: bool = True,
     ) -> None:
         """Set color mode brightness (0-255).
 
         Args:
             brightness: Brightness value (0-255), defaults to 255 if None
             _from_turn_on: Internal flag to prevent recursion during turn_on
+            confirm: Ask the lamp for its state afterwards (off between the
+                steps of a fade, to keep the number of packets low)
         """
         brightness = 255 if brightness is None else int(brightness)
 
@@ -1586,7 +1598,8 @@ class BeurerInstance:
                     [CMD_WL75_MOODLIGHT_BRIGHTNESS, brightness_percent]
                 )
                 await asyncio.sleep(COMMAND_DELAY)
-                await self._request_status()
+                if confirm:
+                    await self._request_status()
                 return
 
             # If not in RGB mode, switch to it first
@@ -1604,7 +1617,8 @@ class BeurerInstance:
             # Push the optimistic state: the confirming status equals it and
             # would not count as a change (same as turn_off).
             await self._trigger_update()
-            await self._request_status()
+            if confirm:
+                await self._request_status()
         finally:
             self._mode_switch_target = None
 
@@ -1748,13 +1762,19 @@ class BeurerInstance:
 
     @_serialized
     async def set_white(
-        self, intensity: float | None, _from_turn_on: bool = False
+        self,
+        intensity: float | None,
+        _from_turn_on: bool = False,
+        *,
+        confirm: bool = True,
     ) -> None:
         """Set white light intensity (0-255).
 
         Args:
             intensity: Intensity value (0-255), defaults to 255 if None
             _from_turn_on: Internal flag to prevent recursion during turn_on
+            confirm: Ask the lamp for its state afterwards (off between the
+                steps of a fade, to keep the number of packets low)
         """
         intensity = 255 if intensity is None else int(intensity)
 
@@ -1778,7 +1798,8 @@ class BeurerInstance:
                 intensity_percent = ha_brightness_to_percent(intensity)
                 await self._send_packet([CMD_WL75_LIGHT_BRIGHTNESS, intensity_percent])
                 await asyncio.sleep(COMMAND_DELAY)
-                await self._request_status()
+                if confirm:
+                    await self._request_status()
                 return
 
             # Switch to white mode if not already active
@@ -1803,7 +1824,8 @@ class BeurerInstance:
             # Push the optimistic state: the confirming status equals it and
             # would not count as a change (same as turn_off).
             await self._trigger_update()
-            await self._request_status()
+            if confirm:
+                await self._request_status()
         finally:
             self._mode_switch_target = None
 
@@ -2011,9 +2033,10 @@ class BeurerInstance:
             await self._request_status()
             return
 
-        await self._send_packet([CMD_OFF, MODE_WHITE])
-        await asyncio.sleep(0.1)
-        await self._send_packet([CMD_OFF, MODE_RGB])
+        # The lit mode first: the second packet follows a full gap later
+        modes = (MODE_RGB, MODE_WHITE) if self._color_on else (MODE_WHITE, MODE_RGB)
+        for mode in modes:
+            await self._send_packet([CMD_OFF, mode])
         self._light_on = False
         self._color_on = False
         # The off notification that follows matches this optimistic state, so
@@ -2033,6 +2056,7 @@ class BeurerInstance:
         Requests status for both white and RGB modes to get complete state.
         """
         LOGGER.debug("Requesting status from %s", self._mac)
+        await self._expect_status_reply()
         if self._is_wl75:
             await self._send_packet([CMD_WL75_LIGHT_STATUS])
             await asyncio.sleep(STATUS_DELAY)
@@ -2042,6 +2066,50 @@ class BeurerInstance:
         await self._send_packet([CMD_STATUS, MODE_WHITE])
         await asyncio.sleep(STATUS_DELAY)
         await self._send_packet([CMD_STATUS, MODE_RGB])
+
+    async def _expect_status_reply(self) -> None:
+        """Count a status request; give up on the assumed state without replies.
+
+        A frozen lamp still accepts the connection and every packet, but it
+        neither lights up nor answers. Its assumed state would stay "on" for
+        days. The next command then switches the mode again instead of relying
+        on that state.
+        """
+        if (
+            self._unanswered_status_requests >= MAX_UNANSWERED_STATUS_REQUESTS
+            and not self._state_unconfirmed
+        ):
+            LOGGER.warning(
+                "%s accepts commands but no longer reports its state, on/off is "
+                "unknown. If it stays dark, unplug it for a minute",
+                self._mac,
+            )
+            self._state_unconfirmed = True
+            self._light_on = False
+            self._color_on = False
+            await self._trigger_update()
+        self._unanswered_status_requests += 1
+
+    def _status_reply_received(self) -> bool:
+        """Note that the lamp reported its state; True if it was unknown."""
+        was_unconfirmed = self._state_unconfirmed
+        self._unanswered_status_requests = 0
+        self._state_unconfirmed = False
+        return was_unconfirmed
+
+    def _handle_short_off(self) -> bool:
+        """Handle the short "off" status (D0 FF) of the TL models.
+
+        Returns:
+            True if state changed and UI update is needed.
+        """
+        if self._mode_switch_target is not None:
+            # May still describe the time before the running command
+            return False
+        self._off_replies += 1
+        if self._off_replies < OFF_REPLIES_REQUIRED:
+            return False
+        return self._handle_device_off()
 
     async def _trigger_update(self) -> None:
         """Publish a state change: update therapy tracking, then Home Assistant.
@@ -2548,7 +2616,10 @@ class BeurerInstance:
         self._last_raw_notification = hex_str
 
         if self._is_wl75:
+            was_unconfirmed = self._status_reply_received()
             await self._handle_wl75_notification(data)
+            if was_unconfirmed:
+                await self._trigger_update()
             return
 
         if not is_valid_tl_frame(data):
@@ -2569,6 +2640,9 @@ class BeurerInstance:
             )
             self._last_seen = time.time()
             self._heartbeat_count += 1
+            if data[7] == RESP_STATUS and data[8] == 0xFF:
+                self._status_reply_received()
+                self._handle_short_off()
             if not self._available:
                 self._available = True
             await self._trigger_update()
@@ -2577,6 +2651,8 @@ class BeurerInstance:
         # Version-based status dispatch
         version = data[8]
         self._last_notification_version = version
+        self._off_replies = 0
+        was_unconfirmed = self._status_reply_received()
 
         if self._is_mode_switch_filtered(version):
             return
@@ -2587,7 +2663,9 @@ class BeurerInstance:
             await self.disconnect()
             return
 
-        trigger_update = self._dispatch_version_status(version, data, hex_str)
+        trigger_update = (
+            self._dispatch_version_status(version, data, hex_str) or was_unconfirmed
+        )
 
         if not self._available:
             self._available = True
@@ -2686,6 +2764,19 @@ class BeurerInstance:
             )
             is not None
         )
+
+    def check_visible(self) -> bool:
+        """Mark the lamp as seen if a scanner that can connect sees it.
+
+        Home Assistant reports an advertisement only when its content changes,
+        and the lamp always sends the same one. If a scanner that cannot connect
+        (e.g. a Shelly) hears it first after a restart, the advertisement
+        callback may never run although the lamp is in range.
+        """
+        if not self._seen_by_connectable_scanner():
+            return False
+        self.mark_seen()
+        return True
 
     async def _setup_after_connect(self) -> bool:  # noqa: PLR0912, PLR0915
         """Set up characteristics, notifications, and initial state after GATT connect.
