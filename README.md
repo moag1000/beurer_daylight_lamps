@@ -337,7 +337,7 @@ To rename a lamp, open its entry and choose **Reconfigure**. The new name is sav
 | Enable Adaptive Lighting by default | on | Initial state of the *Adaptive Lighting* switch for a newly added lamp. |
 | Default therapy user | – | Person that therapy sessions are attributed to when none is selected on the lamp. |
 
-Polling is adaptive (30 s while the light is on, 5 min while off, 15 min while unavailable), so there is no polling option. The lamp also pushes its state changes via Bluetooth notifications.
+Polling is adaptive (30 s while the light is on, 5 min while off, 60 s while unavailable, when it only checks whether the lamp is in range again), so there is no polling option. The lamp also pushes its state changes via Bluetooth notifications.
 
 Therapy minutes (last 7 days) and the daily goal are stored per lamp and survive restarts and updates.
 
@@ -675,7 +675,7 @@ This integration uses **Bluetooth Low Energy (BLE)** for communication:
 - **Adaptive Polling**: Periodic refresh ensures state consistency with intervals that adapt to device state:
   - 30 seconds when light is on (responsive updates)
   - 5 minutes when light is off (save resources)
-  - 15 minutes when device unavailable (minimal polling)
+  - 60 seconds when device unavailable (only checks whether the lamp is in range)
 - **Command Timing**: Commands are rate-limited to 100ms minimum between sends to prevent overwhelming the device.
 - **Mode Changes**: Mode switches (white <-> RGB) wait 500ms, plus a 1 s settle time before the next color, brightness or effect command, so the firmware does not crash.
 

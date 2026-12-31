@@ -2765,6 +2765,19 @@ class BeurerInstance:
             is not None
         )
 
+    def check_visible(self) -> bool:
+        """Mark the lamp as seen if a scanner that can connect sees it.
+
+        Home Assistant reports an advertisement only when its content changes,
+        and the lamp always sends the same one. If a scanner that cannot connect
+        (e.g. a Shelly) hears it first after a restart, the advertisement
+        callback may never run although the lamp is in range.
+        """
+        if not self._seen_by_connectable_scanner():
+            return False
+        self.mark_seen()
+        return True
+
     async def _setup_after_connect(self) -> bool:  # noqa: PLR0912, PLR0915
         """Set up characteristics, notifications, and initial state after GATT connect.
 

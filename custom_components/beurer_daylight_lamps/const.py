@@ -238,7 +238,7 @@ FADE_MAX_STEPS: Final = 120  # long fades use bigger steps instead
 
 POLL_INTERVAL_LIGHT_ON: Final = 30  # 30 seconds when light is on
 POLL_INTERVAL_LIGHT_OFF: Final = 300  # 5 minutes when light is off
-POLL_INTERVAL_UNAVAILABLE: Final = 900  # 15 minutes when device unavailable
+POLL_INTERVAL_UNAVAILABLE: Final = 60  # Only asks HA whether it sees the lamp
 
 # Supported light effects (index corresponds to protocol value)
 SUPPORTED_EFFECTS: Final[list[str]] = [

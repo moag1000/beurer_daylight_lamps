@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Turning off** sends the packet for the lit mode first, so the lamp goes dark at once.
 - **Lamp shown as on although it is dark**: the lamp's short "off" status was dropped as a heartbeat since 1.9.5 (a single one had been seen from a lit lamp). Two in a row now turn the light off in Home Assistant.
 - **Lamp shown as on for days although it no longer answers**: if the lamp accepts commands but leaves several status requests unanswered, its state is now *unknown* instead of the last assumed one, and a warning suggests to unplug it. The next command then switches the mode again.
+- **Lamp stays unavailable after a Home Assistant restart**: Home Assistant reports a Bluetooth advertisement only when it changes, and the lamp always sends the same one. If a Shelly heard it before the Bluetooth proxy did, the integration was never told that the lamp is in range and stayed disconnected, for days, until *Reconnect* was pressed. While the lamp is unavailable, the integration now checks every 60 seconds whether an adapter or proxy that can connect sees it.
 - **German entity names**: *Helligkeit Weiß*, *Helligkeit Farbe*, *Tägliches Lichtziel*, *Signalstärke* and *Sanfter Übergang* are written with umlauts, and the alarm switches are called *Wecker 1-3* like their time entities. Only the displayed names change, entity IDs stay the same.
 
 ### Documentation

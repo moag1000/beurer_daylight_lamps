@@ -35,7 +35,7 @@ Key classes in the APK:
 | Constant | Value | Our Implementation |
 |----------|-------|--------------------|
 | Command timeout | 6 seconds | 6 seconds per BLE write (`COMMAND_TIMEOUT`) |
-| Polling interval | 60 seconds | 30s (on) / 300s (off) / 900s (unavail.) adaptive |
+| Polling interval | 60 seconds | 30s (on) / 300s (off) / 60s (unavail., lookup only) adaptive |
 | Poll initial delay | 300ms | First connection 2s after setup (background task) |
 | Read buffer | 2048 bytes | BLE MTU-based |
 | Read interval | 100ms | BLE notification-based (push) |
