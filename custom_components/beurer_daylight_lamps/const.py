@@ -186,7 +186,18 @@ TURN_OFF_DELAY: Final = 0.15  # Short delay after turn off sequence
 POST_CONNECT_SETTLE: Final = 0.4
 
 # Rate limiting for commands to prevent overwhelming the device
-MIN_COMMAND_INTERVAL: Final = 0.1  # Minimum time between commands (100ms)
+# The firmware freezes when several packets arrive within 2-3 seconds, no matter
+# whether they belong to one command or to several. _write() enforces this gap
+# between any two packets; the delays above are only waited out on top of it
+# where they are longer.
+MIN_COMMAND_INTERVAL: Final = 1.0  # seconds from the end of one packet to the next
+
+# State confirmed by the lamp
+# "Off" replies in a row (white and RGB query) before the lamp counts as off: a
+# single one was seen from a lit lamp (fixed in 1.9.5 by ignoring them all).
+OFF_REPLIES_REQUIRED: Final = 2
+# Status requests in a row without any status reply before on/off is unknown
+MAX_UNANSWERED_STATUS_REQUESTS: Final = 3
 
 # Command timeout - matches Beurer LightUp APK's TimeOutRequestProxy (6000ms)
 # Prevents hanging on unresponsive devices (bleak default is ~30s)
@@ -222,7 +233,7 @@ FREQUENT_RECONNECT_WINDOW: Final = 3600.0  # ... of this many seconds
 # Adaptive polling intervals
 # Poll more frequently when light is on for responsive updates
 # Software transitions (light.turn_on/turn_off with transition)
-FADE_STEP_SECONDS: Final = 0.5  # one brightness step every 0.5 s
+FADE_STEP_SECONDS: Final = 1.0  # not faster than MIN_COMMAND_INTERVAL allows
 FADE_MAX_STEPS: Final = 120  # long fades use bigger steps instead
 
 POLL_INTERVAL_LIGHT_ON: Final = 30  # 30 seconds when light is on

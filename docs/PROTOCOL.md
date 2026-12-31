@@ -94,19 +94,21 @@ Key classes in the APK:
 
 | Payload Len (Byte 6) | Type | Description |
 |----------------------|------|-------------|
-| `0x04` | ACK/Heartbeat | Short packet, no status data, ignore for state |
+| `0x04` | Off (`D0 FF`) or ACK | `D0 FF` = lamp is off, see below; anything else carries no state |
 | `0x08` | White Status | Contains on/off and brightness |
 | `0x0C` | RGB Status | Contains on/off, brightness, RGB, effect |
 
-### Example: Short ACK Packet (ignore for state)
+### Example: Short "Off" Packet
+
+The answer of a dark lamp to a status query. Before 1.9.5 a lit lamp was shown as off because of a single one of these, so the integration only believes two in a row (white and RGB query) without an "on" status in between.
 
 ```
 feef0c09abbb04d0ff2b550d0a
 │    │ │ │  │ │ │ │ └────── Trailer (55 0D 0A)
 │    │ │ │  │ │ │ └──────── Checksum (0x2B)
-│    │ │ │  │ │ └────────── (not version - short packet!)
-│    │ │ │  │ └──────────── Unknown (0xD0)
-│    │ │ │  └────────────── Payload Len: 0x04 = ACK (ignore!)
+│    │ │ │  │ │ └────────── 0xFF = off
+│    │ │ │  │ └──────────── 0xD0 = status
+│    │ │ │  └────────────── Payload Len: 0x04
 │    │ │ └───────────────── Magic: 0xAB 0xBB (response)
 │    │ └─────────────────── Unknown (0x09)
 │    └───────────────────── Length (0x0C = 12)

@@ -22,7 +22,7 @@ def instance() -> MagicMock:
     inst.color_brightness = 200
     inst.color_on = False
 
-    async def set_white(value):
+    async def set_white(value, *, confirm=True):
         inst.white_brightness = value
         inst.is_on = True
 
@@ -52,12 +52,17 @@ def test_transition_supported(light) -> None:
 
 async def test_fade_brightness(hass, light, instance) -> None:
     """A transition steps the brightness up to the target."""
-    await light.async_turn_on(brightness=250, transition=2)
+    await light.async_turn_on(brightness=250, transition=3)
     await hass.async_block_till_done(wait_background_tasks=True)
 
     values = [c.args[0] for c in instance.set_white.call_args_list]
     assert values[0] == 200  # starts at the current brightness
     assert values[-1] == 250
+    # only the last step asks the lamp for its state
+    confirmed = [
+        c.kwargs.get("confirm", True) for c in instance.set_white.call_args_list[1:]
+    ]
+    assert confirmed == [False] * (len(confirmed) - 1) + [True]
     assert values == sorted(values)
     assert len(values) > 2
 
