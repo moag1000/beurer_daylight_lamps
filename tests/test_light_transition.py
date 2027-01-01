@@ -109,3 +109,12 @@ async def test_no_transition_is_unchanged(hass, light, instance) -> None:
     instance.set_white.assert_awaited_once_with(120)
     await light.async_turn_off()
     instance.turn_off.assert_awaited_once()
+
+
+async def test_switching_off_at_the_lamp_ends_the_fade(hass, light, instance) -> None:
+    """A lamp switched off during a fade must not be lit again by its next step."""
+    await light.async_turn_on(brightness=250, transition=2)
+    instance.set_white.reset_mock()
+    instance.is_on = False
+    await hass.async_block_till_done(wait_background_tasks=True)
+    instance.set_white.assert_not_awaited()

@@ -338,6 +338,9 @@ class BeurerLight(BeurerEntity, RestoreEntity, LightEntity):
         # of making the fade longer
         while (left := end - time.monotonic()) > 0:
             await asyncio.sleep(min(interval, left))
+            if self._instance.is_on is False:
+                # Switched off meanwhile (power button, timer): stay dark
+                return
             progress = min(1.0, 1 - (end - time.monotonic()) / duration)
             value = max(1, round(start + (target - start) * progress))
             if value not in (last, target):

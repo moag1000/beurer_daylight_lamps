@@ -43,7 +43,7 @@ body:
     attributes:
       label: Integration Version
       description: What version of this integration are you using?
-      placeholder: "e.g., 1.41.1"
+      placeholder: "e.g., 1.42.0"
     validations:
       required: true
 
