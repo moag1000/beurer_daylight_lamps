@@ -200,6 +200,10 @@ MIN_COMMAND_INTERVAL: Final = 1.0  # seconds from the end of one packet to the n
 # single one was seen from a lit lamp (fixed in 1.9.5 by ignoring them all).
 OFF_REPLIES_REQUIRED: Final = 2
 
+# "Keep connected" off: the link of a dark lamp is dropped after this many idle
+# seconds. A TL100 glows faintly while a Bluetooth client is connected.
+IDLE_DISCONNECT_DELAY: Final = 10.0
+
 # Copies of one button press arrive within milliseconds; a second real press
 # takes longer than this (seconds).
 BUTTON_EVENT_DEDUPE_WINDOW: Final = 0.5

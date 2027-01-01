@@ -302,6 +302,9 @@
             "fade": {
                 "name": "Fade transitions"
             },
+            "keep_connected": {
+                "name": "Keep connected"
+            },
             "alarm_1": {
                 "name": "Alarm 1"
             },

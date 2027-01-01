@@ -78,8 +78,12 @@ class TestAsyncSetupEntry:
 
         await async_setup_entry(mock_hass, mock_entry, capture_entities)
 
-        # Should create 3 entities: adaptive_lighting + feedback_sound + fade
-        assert len(added_entities) == 3
+        assert [e.entity_description.key for e in added_entities] == [
+            "adaptive_lighting",
+            "feedback_sound",
+            "fade",
+            "keep_connected",
+        ]
         assert isinstance(added_entities[0], BeurerAdaptiveLightingSwitch)
 
     @pytest.mark.asyncio

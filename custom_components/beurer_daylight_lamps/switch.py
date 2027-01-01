@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.light.const import ColorMode
 from homeassistant.components.switch import SwitchEntity, SwitchEntityDescription
-from homeassistant.const import EntityCategory
+from homeassistant.const import STATE_OFF, EntityCategory
 from homeassistant.core import callback
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import entity_registry as er
@@ -47,6 +47,12 @@ DEVICE_SWITCH_DESCRIPTIONS = [
         entity_category=EntityCategory.CONFIG,
     ),
 ]
+
+KEEP_CONNECTED_DESCRIPTION = SwitchEntityDescription(
+    key="keep_connected",
+    translation_key="keep_connected",
+    entity_category=EntityCategory.CONFIG,
+)
 
 
 # BLE commands are sent one at a time
@@ -94,6 +100,12 @@ async def async_setup_entry(
         if desc.key == "fade" and instance.is_wl75:
             continue
         entities.append(BeurerDeviceSwitch(coordinator, name, desc))
+
+    # Wake-up lights report alarms and radio over the link, so they keep it
+    if not instance.is_wl:
+        entities.append(
+            BeurerKeepConnectedSwitch(coordinator, name, KEEP_CONNECTED_DESCRIPTION)
+        )
 
     # Add alarm switches for WL models (WL75 has 2 slots, WL90 has 3 slots)
     if instance.is_wl and instance.wl90 is not None:
@@ -383,3 +395,51 @@ class BeurerAlarmSwitch(BeurerEntity, SwitchEntity):
             "sunrise_time": alarm.sunrise_time,
             "sunrise_brightness": alarm.sunrise_brightness,
         }
+
+
+class BeurerKeepConnectedSwitch(BeurerEntity, SwitchEntity, RestoreEntity):
+    """Hold the Bluetooth link while the lamp is dark, or release it.
+
+    A TL100 glows faintly while a Bluetooth client is connected, also with the
+    light off. With this switch off, the link of a dark lamp is dropped and
+    commands connect on demand; the lamp's own power button is then not
+    noticed until the next command.
+    """
+
+    def __init__(
+        self,
+        coordinator: BeurerDataUpdateCoordinator,
+        name: str,
+        description: SwitchEntityDescription,
+    ) -> None:
+        """Initialize the switch."""
+        super().__init__(coordinator, name)
+        self.entity_description = description
+        self._attr_unique_id = f"{format_mac(self._instance.mac)}_{description.key}"
+
+    async def async_added_to_hass(self) -> None:
+        """Restore the setting."""
+        await super().async_added_to_hass()
+        last_state = await self.async_get_last_state()
+        if last_state is not None and last_state.state == STATE_OFF:
+            await self._instance.set_keep_connected(False)
+
+    @property
+    def available(self) -> bool:
+        """Return True: a setting of the integration, usable without a link."""
+        return True
+
+    @property
+    def is_on(self) -> bool:
+        """Return True if the link is held while the lamp is dark."""
+        return self._instance.keep_connected
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        """Connect now and keep the link."""
+        await self._instance.set_keep_connected(True)
+        self.async_write_ha_state()
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        """Release the link whenever the lamp is dark."""
+        await self._instance.set_keep_connected(False)
+        self.async_write_ha_state()

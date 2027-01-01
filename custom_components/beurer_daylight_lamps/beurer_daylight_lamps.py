@@ -125,6 +125,7 @@ from .const import (
     EVENT_TYPE_THERAPY_SESSION_FINISHED,
     EVENT_TYPE_TIMER_CANCELLED,
     EVENT_TYPE_TIMER_FINISHED,
+    IDLE_DISCONNECT_DELAY,
     LOGGER,
     MAX_UNANSWERED_STATUS_REQUESTS,
     MIN_COMMAND_INTERVAL,
@@ -227,6 +228,7 @@ def _serialized(func: Any) -> Any:
             if self._filtered_during_switch and self._mode_switch_target is None:
                 self._filtered_during_switch = False
                 await self._request_status()
+            self._schedule_idle_disconnect()
             return result
 
     return wrapper
@@ -404,6 +406,11 @@ class BeurerInstance:
         self._command_failure_count: int = 0
         self._connection_start_time: float | None = None
         self._reconnect_loop_active: bool = False
+        # "Keep connected" off: the link of a dark lamp is released after
+        # IDLE_DISCONNECT_DELAY and only commands connect again
+        self._keep_connected: bool = True
+        self._link_released: bool = False
+        self._idle_disconnect_handle: asyncio.TimerHandle | None = None
         self._signal_health = SignalHealthMonitor()
         self._signal_issue_problem: str | None = None
 
@@ -438,8 +445,10 @@ class BeurerInstance:
 
         # Auto-reconnect if device needs it
         # The _auto_reconnect method is thread-safe and handles the lock internally
-        should_reconnect = not self.is_connected and (
-            was_ble_unavailable or not self._available
+        should_reconnect = (
+            not self.is_connected
+            and not self._link_released
+            and (was_ble_unavailable or not self._available)
         )
 
         # Apply cooldown to prevent queueing too many reconnect attempts
@@ -500,9 +509,11 @@ class BeurerInstance:
         new calls return immediately (the running loop will pick up state changes).
         """
         # Prevent duplicate reconnect loops (and any reconnect after unload)
-        if self._reconnect_loop_active or self._closing:
+        # and none for a dark lamp whose link was released on purpose
+        if self._reconnect_loop_active or self._closing or self._link_released:
             LOGGER.debug(
-                "Auto-reconnect to %s skipped - loop already active",
+                "Auto-reconnect to %s skipped (already running, unloaded or "
+                "link released)",
                 self._mac,
             )
             return
@@ -788,6 +799,61 @@ class BeurerInstance:
         """Return total number of commands sent."""
         return self._command_success_count + self._command_failure_count
 
+    @property
+    def keep_connected(self) -> bool:
+        """Return True if the link is held while the lamp is dark."""
+        return self._keep_connected
+
+    async def set_keep_connected(self, keep: bool) -> None:
+        """Hold the link all the time, or release it whenever the lamp is dark.
+
+        Released, every command still connects on demand.
+        """
+        self._keep_connected = keep
+        if not keep:
+            self._schedule_idle_disconnect()
+            return
+        self._cancel_idle_disconnect()
+        self._link_released = False
+        if not self.is_connected and not await self.connect():
+            self._safe_create_task(self._auto_reconnect(), "beurer_keep_connected")
+
+    def _may_release_link(self) -> bool:
+        """Return True if the link may go: setting off and lamp known to be dark."""
+        return (
+            not self._keep_connected
+            and not self._state_unconfirmed
+            and not (self._light_on or self._color_on)
+        )
+
+    def _cancel_idle_disconnect(self) -> None:
+        if self._idle_disconnect_handle is not None:
+            self._idle_disconnect_handle.cancel()
+            self._idle_disconnect_handle = None
+
+    def _schedule_idle_disconnect(self) -> None:
+        """(Re)start the countdown to releasing the link of a dark lamp."""
+        self._cancel_idle_disconnect()
+        if self._closing or not self.is_connected or not self._may_release_link():
+            return
+        self._idle_disconnect_handle = asyncio.get_running_loop().call_later(
+            IDLE_DISCONNECT_DELAY, self._idle_disconnect_due
+        )
+
+    def _idle_disconnect_due(self) -> None:
+        self._idle_disconnect_handle = None
+        self._safe_create_task(self._release_link(), "beurer_idle_disconnect")
+
+    async def _release_link(self) -> None:
+        """Drop the link of a dark lamp, unless a command needs it meanwhile."""
+        async with self._command_lock.hold():
+            if not self.is_connected or not self._may_release_link():
+                return
+            LOGGER.debug("Releasing the link to dark %s", self._device_name)
+            self._link_released = True
+            await self.disconnect()
+            await self._trigger_update()
+
     def _on_disconnect(self, client: BleakClient) -> None:
         """Handle disconnection callback."""
         if self._client is not None and client is not self._client:
@@ -796,7 +862,14 @@ class BeurerInstance:
             return
         if self._closing:
             return
-        LOGGER.info("Disconnected from %s - will attempt reconnect", self._mac)
+        if self._available and self._may_release_link():
+            # Dark and not to be held, e.g. switched off with its button
+            self._link_released = True
+        LOGGER.info(
+            "Disconnected from %s%s",
+            self._mac,
+            "" if self._link_released else " - will attempt reconnect",
+        )
         # Only here, once the link is really gone: disconnect() can fail and
         # leave the link up, and it must stay usable then.
         self._write_uuid = None
@@ -807,7 +880,7 @@ class BeurerInstance:
 
         # Trigger auto-reconnect after disconnect (if device is still BLE reachable)
         # The _auto_reconnect method is thread-safe and handles concurrency internally
-        if self._ble_available:
+        if self._ble_available and not self._link_released:
             LOGGER.debug(
                 "Device %s still BLE reachable, scheduling reconnect", self._mac
             )
@@ -1045,6 +1118,9 @@ class BeurerInstance:
         Returns None when device state is unknown (not yet connected,
         disconnected, or the lamp stopped answering status requests).
         """
+        if self._link_released and not self.is_connected:
+            # Only the link of a dark lamp is released
+            return False
         if not self._available or self._state_unconfirmed:
             return None
         return self._light_on or self._color_on
@@ -2128,6 +2204,9 @@ class BeurerInstance:
         always follows the state the entities show.
         """
         self._reconcile_therapy()
+        if self._idle_disconnect_handle is None:
+            # Went dark without a command (timer, button)
+            self._schedule_idle_disconnect()
         if self._update_callbacks:
             LOGGER.debug("Triggering HA update for %s", self._mac)
             for callback in self._update_callbacks:
@@ -3003,6 +3082,7 @@ class BeurerInstance:
                 self._rssi or "unknown",
             )
 
+            self._link_released = False
             if not await self._setup_after_connect():
                 return False
 
@@ -3175,6 +3255,9 @@ class BeurerInstance:
     async def update(self) -> None:
         """Poll the device state; an unreachable lamp is not an error here."""
         LOGGER.debug("Update called for %s", self._mac)
+        if self._link_released:
+            LOGGER.debug("Not polling %s: link released", self._mac)
+            return
         if not self.is_connected and not await self.connect():
             # connect() already logged the reason at the right level
             LOGGER.debug("Could not connect to %s for update", self._mac)
@@ -3242,6 +3325,7 @@ class BeurerInstance:
         discarded instance while the reloaded entry has its own connection.
         """
         self._closing = True
+        self._cancel_idle_disconnect()
         self.stop_therapy_session()
         if self._sunrise_simulation is not None:
             await self._sunrise_simulation.stop()

@@ -139,6 +139,12 @@
       "fade": {
         "default": "mdi:transition-masked"
       },
+      "keep_connected": {
+        "default": "mdi:bluetooth-connect",
+        "state": {
+          "off": "mdi:bluetooth-off"
+        }
+      },
       "alarm_1": {
         "default": "mdi:alarm",
         "state": {
