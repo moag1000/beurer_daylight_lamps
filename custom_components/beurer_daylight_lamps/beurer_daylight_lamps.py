@@ -75,6 +75,7 @@ if TYPE_CHECKING:
 
 from .const import (
     # Adapter failure constants
+    BUTTON_EVENT_DEDUPE_WINDOW,
     CMD_ALARM_SYNC,
     CMD_BRIGHTNESS,
     CMD_COLOR,
@@ -144,6 +145,7 @@ from .const import (
     RESP_DEVICE_PERMISSION,
     RESP_LIGHT_TIMER_END,
     RESP_MOONLIGHT_TIMER_END,
+    RESP_POWER_BUTTON,
     RESP_SETTINGS_FROM_DEVICE,
     RESP_SETTINGS_SYNC,
     RESP_STATUS,
@@ -334,6 +336,10 @@ class BeurerInstance:
         self._mode_switch_target: ColorMode | None = None
         # Does the lamp itself back up the on/off state above?
         self._off_replies: int = 0
+        # Switched on at the lamp: it then answers every status request with
+        # the short "off" packet although it is lit (see _handle_power_button)
+        self._lit_by_button: bool = False
+        self._last_button_event: float = 0.0
         self._unanswered_status_requests: int = 0
         self._state_unconfirmed: bool = False
 
@@ -2039,6 +2045,7 @@ class BeurerInstance:
             await self._send_packet([CMD_OFF, mode])
         self._light_on = False
         self._color_on = False
+        self._lit_by_button = False
         # The off notification that follows matches this optimistic state, so
         # it is not seen as a change and would not refresh the entity.
         await self._trigger_update()
@@ -2103,6 +2110,8 @@ class BeurerInstance:
         Returns:
             True if state changed and UI update is needed.
         """
+        if self._lit_by_button:
+            return False
         if self._mode_switch_target is not None:
             # May still describe the time before the running command
             return False
@@ -2338,12 +2347,55 @@ class BeurerInstance:
         LOGGER.debug("Device off notification")
         return changed
 
+    async def _handle_power_button(self) -> None:
+        """Follow a press of the lamp's own power button (TL models).
+
+        The packet does not say whether the lamp went on or off, and the lamp
+        answers status requests with D0 FF afterwards, lit or dark. The new
+        state is therefore inferred from the old one. The button lights the
+        native white LEDs.
+        """
+        self._last_seen = time.time()
+        now = time.monotonic()
+        if now - self._last_button_event < BUTTON_EVENT_DEDUPE_WINDOW:
+            LOGGER.debug("Ignoring repeated power button event from %s", self._mac)
+            return
+        self._last_button_event = now
+        if self._state_unconfirmed:
+            # Toggling an unknown state gives an unknown state
+            return
+
+        if self._light_on or self._color_on:
+            LOGGER.info("%s was switched off at the lamp", self._device_name)
+            self._light_on = False
+            self._color_on = False
+            self._lit_by_button = False
+            self._timer_active = False
+            self._timer_minutes = None
+            await self._trigger_update()
+            # Whoever switches the lamp off at the lamp wants it dark: what
+            # still runs here would keep sending commands to it
+            self.stop_therapy_session()
+            if self._sunrise_simulation is not None:
+                await self._sunrise_simulation.stop()
+            return
+
+        LOGGER.info("%s was switched on at the lamp", self._device_name)
+        self._light_on = True
+        self._lit_by_button = True
+        self._mode = ColorMode.WHITE
+        await self._trigger_update()
+
     async def _dispatch_command_response(self, resp_cmd: int, data: bytearray) -> bool:
         """Dispatch special command responses (timer end, permission, settings, WL90).
 
         Returns:
             True if the notification was fully handled and no further processing needed.
         """
+        if resp_cmd == RESP_POWER_BUTTON and not self._is_wl:
+            await self._handle_power_button()
+            return True
+
         # Timer end notifications (from APK: 0xEB=light, 0xEC=moonlight)
         if resp_cmd in (RESP_LIGHT_TIMER_END, RESP_MOONLIGHT_TIMER_END):
             timer_type = "light" if resp_cmd == RESP_LIGHT_TIMER_END else "moonlight"
@@ -2652,6 +2704,7 @@ class BeurerInstance:
         version = data[8]
         self._last_notification_version = version
         self._off_replies = 0
+        self._lit_by_button = False
         was_unconfirmed = self._status_reply_received()
 
         if self._is_mode_switch_filtered(version):

@@ -41,6 +41,9 @@ RESP_DEVICE_PERMISSION: Final = 0xF0  # Device permission response (value must b
 RESP_STATUS: Final = 0xD0  # Status query response (normal)
 RESP_SETTINGS_FROM_DEVICE: Final = 0xE2  # Settings read response
 RESP_SETTINGS_SYNC: Final = 0xF2  # Settings write confirmation
+# The lamp's own power button was pressed (seen on a TL100). The lamp switches
+# itself and drops the Bluetooth link about 2 s later.
+RESP_POWER_BUTTON: Final = 0xE8
 RESP_LIGHT_TIMER_END: Final = 0xEB  # Light/white timer expired
 RESP_MOONLIGHT_TIMER_END: Final = 0xEC  # Moonlight/RGB timer expired
 RESP_RADIO_TIMER_END: Final = 0xED  # Radio timer expired (WL90 only)
@@ -196,6 +199,10 @@ MIN_COMMAND_INTERVAL: Final = 1.0  # seconds from the end of one packet to the n
 # "Off" replies in a row (white and RGB query) before the lamp counts as off: a
 # single one was seen from a lit lamp (fixed in 1.9.5 by ignoring them all).
 OFF_REPLIES_REQUIRED: Final = 2
+
+# Copies of one button press arrive within milliseconds; a second real press
+# takes longer than this (seconds).
+BUTTON_EVENT_DEDUPE_WINDOW: Final = 0.5
 # Status requests in a row without any status reply before on/off is unknown
 MAX_UNANSWERED_STATUS_REQUESTS: Final = 3
 

@@ -95,6 +95,7 @@ Key classes in the APK:
 | Payload Len (Byte 6) | Type | Description |
 |----------------------|------|-------------|
 | `0x04` | Off (`D0 FF`) or ACK | `D0 FF` = lamp is off, see below; anything else carries no state |
+| `0x06` | Power button (`E8`) | The lamp's own button was pressed, see below |
 | `0x08` | White Status | Contains on/off and brightness |
 | `0x0C` | RGB Status | Contains on/off, brightness, RGB, effect |
 
@@ -114,6 +115,15 @@ feef0c09abbb04d0ff2b550d0a
 │    └───────────────────── Length (0x0C = 12)
 └────────────────────────── Header (FE EF 0A)
 ```
+
+### Power button (TL100)
+
+Pressing the lamp's own button sends `feef0c0babbb06e8000000ee550d0a` (`E8`), whether it switches the lamp on or off; the packet does not say which. About 2 seconds later the lamp drops the Bluetooth connection. After the reconnect it answers every status query with the short `D0 FF` packet, **lit or dark**, until it sends a white or RGB status again. So:
+
+- `E8` toggles the known state (off when lit, native white on when dark).
+- `D0 FF` after switching on at the lamp says nothing. In every other case (dark lamp, also right after it was plugged in) it means off.
+
+Found by [@mike-vention](https://github.com/mike-vention); confirmed on a second TL100 with a power meter: three presses, each followed by a drop to standby power.
 
 ### Example: White Status (Payload Len 0x08)
 
