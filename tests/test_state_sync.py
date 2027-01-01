@@ -1,6 +1,7 @@
 """Regression tests: state sync, command serialization and connection handling."""
 
 import asyncio
+import time
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -275,8 +276,39 @@ async def test_both_teardown_paths_leave_the_same_state(
             instance._on_disconnect(instance._client)
 
     instance._client.is_connected = False
-    assert instance.is_on is None
+    # A short loss of the link keeps the state, a longer one makes it unknown
+    assert instance.is_on is True
+    now = time.monotonic()
+    with patch.object(lib.time, "monotonic", return_value=now + 61):
+        assert instance.is_on is None
     assert instance._connection_start_time is None
     instance._reconcile_therapy.assert_called_once()
     # The last known values stay for turn_on to restore
     assert instance._light_on is True
+
+
+async def test_failed_reconnect_publishes_the_unknown_state(
+    instance: lib.BeurerInstance,
+) -> None:
+    """Nobody else tells Home Assistant that the state is no longer held."""
+    instance._available = False
+    instance._client.is_connected = False
+    instance._light_on = True
+    seen: list[bool | None] = []
+    instance.set_update_callback(lambda: seen.append(instance.is_on))
+    with (
+        patch.object(lib.asyncio, "sleep", _no_wait),
+        patch.object(instance, "connect", new=AsyncMock(side_effect=[False, True])),
+    ):
+        await instance._auto_reconnect()
+    assert seen == [None]
+
+
+async def test_fragment_is_not_the_last_notification(
+    instance: lib.BeurerInstance,
+) -> None:
+    """The RGB status is longer than a packet; its rest arrives on its own."""
+    white = bytearray.fromhex("feef0c0dabbb08d00100630078c2550d0a")
+    await instance._handle_notification(MagicMock(), white)
+    await instance._handle_notification(MagicMock(), bytearray(b"\x0a"))
+    assert instance.last_raw_notification == white.hex()

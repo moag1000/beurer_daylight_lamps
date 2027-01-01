@@ -164,6 +164,7 @@ from .const import (
     RESP_WL75_TIMER_END,
     RESP_WL75_UPDATE_SETTINGS,
     RESP_WL75_UPDATE_TIME,
+    STATE_HOLD_SECONDS,
     STATUS_DELAY,
     SUPPORTED_EFFECTS,
     THERAPY_MIN_BRIGHTNESS,
@@ -405,6 +406,10 @@ class BeurerInstance:
         self._command_success_count: int = 0
         self._command_failure_count: int = 0
         self._connection_start_time: float | None = None
+        # An established link was lost: the next connection is a reconnect
+        self._link_lost: bool = False
+        # Until then (monotonic) a lost link keeps showing the last state
+        self._state_held_until: float = 0.0
         self._reconnect_loop_active: bool = False
         # "Keep connected" off: the link of a dark lamp is released after
         # IDLE_DISCONNECT_DELAY and only commands connect again
@@ -600,6 +605,9 @@ class BeurerInstance:
                         )
                         self._reconnect_backoff = RECONNECT_INITIAL_BACKOFF
                         return  # Success - exit the loop
+
+                    # Show "unknown" once the last state is no longer held
+                    await self._trigger_update()
 
                     # Failed - increase backoff and retry
                     self._reconnect_backoff = min(
@@ -870,6 +878,8 @@ class BeurerInstance:
             self._mac,
             "" if self._link_released else " - will attempt reconnect",
         )
+        if self._connection_start_time is not None and not self._link_released:
+            self._link_lost = True
         # Only here, once the link is really gone: disconnect() can fail and
         # leave the link up, and it must stay usable then.
         self._write_uuid = None
@@ -893,10 +903,12 @@ class BeurerInstance:
 
         Shared by disconnect() and the disconnect callback, so both teardown
         paths leave the same state. The last on/off and color values stay:
-        is_on reports unknown until the lamp sends its state again, and
-        turn_on restores the colour settings from them.
+        is_on keeps reporting them for STATE_HOLD_SECONDS and then unknown,
+        and turn_on restores the colour settings from them.
         """
         self._stop_watchdog()
+        if self._available:
+            self._state_held_until = time.monotonic() + STATE_HOLD_SECONDS
         self._available = False
         self._connection_start_time = None
         # The light state is unknown while disconnected: pause the session
@@ -1116,12 +1128,16 @@ class BeurerInstance:
 
         This is derived from the internal _light_on and _color_on state.
         Returns None when device state is unknown (not yet connected,
-        disconnected, or the lamp stopped answering status requests).
+        disconnected for a while, or the lamp stopped answering status
+        requests). A radio link drops now and then and is back within
+        seconds; that alone does not make the state unknown.
         """
         if self._link_released and not self.is_connected:
             # Only the link of a dark lamp is released
             return False
-        if not self._available or self._state_unconfirmed:
+        if self._state_unconfirmed:
+            return None
+        if not self._available and time.monotonic() >= self._state_held_until:
             return None
         return self._light_on or self._color_on
 
@@ -2744,9 +2760,9 @@ class BeurerInstance:
         """
         hex_str = data.hex()
         LOGGER.debug("Notification from %s: %s", self._mac, hex_str)
-        self._last_raw_notification = hex_str
 
         if self._is_wl75:
+            self._last_raw_notification = hex_str
             was_unconfirmed = self._status_reply_received()
             await self._handle_wl75_notification(data)
             if was_unconfirmed:
@@ -2757,6 +2773,7 @@ class BeurerInstance:
             # A fragment or a corrupted frame: reading it would set wrong state
             LOGGER.debug("Ignoring malformed notification from %s", self._mac)
             return
+        self._last_raw_notification = hex_str
 
         # Dispatch special command responses first
         if await self._dispatch_command_response(data[7], data):
@@ -2792,6 +2809,7 @@ class BeurerInstance:
         # Shutdown must be handled here (async disconnect)
         if version == 0:
             LOGGER.debug("Device shutting down")
+            self._handle_device_off()
             await self.disconnect()
             return
 
@@ -3087,7 +3105,8 @@ class BeurerInstance:
                 return False
 
             self._reconnect_backoff = RECONNECT_INITIAL_BACKOFF
-            if self._connection_start_time is not None:
+            if self._link_lost:
+                self._link_lost = False
                 self._reconnect_count += 1
                 self._signal_health.record_reconnect(time.time())
                 self._update_signal_issue()

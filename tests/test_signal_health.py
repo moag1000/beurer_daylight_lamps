@@ -87,6 +87,7 @@ def test_frequent_reconnects_and_window_expiry() -> None:
 
 def _instance(hass: HomeAssistant | None) -> BeurerInstance:
     inst = BeurerInstance.__new__(BeurerInstance)
+    inst._init_connection_state()
     inst._hass = hass
     inst._mac = "AA:BB:CC:DD:EE:FF"
     inst._rssi = None

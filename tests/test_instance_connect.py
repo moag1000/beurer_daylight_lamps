@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -153,7 +154,6 @@ class TestConnect:
     async def test_success_tracks_reconnects(self, hass: HomeAssistant) -> None:
         inst = make_instance(hass=hass)
         client = gatt_client()
-        inst._connection_start_time = 1.0  # a previous connection existed
         with (
             patch(f"{M}.establish_connection", new=AsyncMock(return_value=client)),
             patch.object(
@@ -162,9 +162,16 @@ class TestConnect:
             patch.object(inst, "_start_watchdog") as watchdog,
         ):
             assert await inst.connect()
-        assert inst._client is client
+            assert inst._client is client
+            assert inst.reconnect_count == 0  # the first connection
+            watchdog.assert_called_once()
+
+            client.is_connected = False
+            with patch.object(inst, "_auto_reconnect", new=AsyncMock()):
+                inst._on_disconnect(client)
+            assert await inst.connect()
         assert inst.reconnect_count == 1
-        watchdog.assert_called_once()
+        assert inst._signal_health.reconnects_in_window(time.time()) == 1
 
     async def test_connects_with_connectable_device(self, hass: HomeAssistant) -> None:
         """The connectable BLEDevice from HA is used, also on each retry."""

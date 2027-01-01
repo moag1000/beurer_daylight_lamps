@@ -7,7 +7,7 @@ from datetime import timedelta
 from typing import Final
 
 DOMAIN: Final = "beurer_daylight_lamps"
-VERSION: Final = "1.41.1"
+VERSION: Final = "1.42.0"
 
 # Color temperature at or above which light.turn_on and presets use the native
 # white LEDs (TL100 daylight is 5300 K) instead of emulating it with RGB.
@@ -199,6 +199,10 @@ MIN_COMMAND_INTERVAL: Final = 1.0  # seconds from the end of one packet to the n
 # "Off" replies in a row (white and RGB query) before the lamp counts as off: a
 # single one was seen from a lit lamp (fixed in 1.9.5 by ignoring them all).
 OFF_REPLIES_REQUIRED: Final = 2
+
+# A lost link is usually back within 10 seconds. The light keeps its last state
+# for this long before it becomes unknown.
+STATE_HOLD_SECONDS: Final = 60.0
 
 # "Keep connected" off: the link of a dark lamp is dropped after this many idle
 # seconds. A TL100 glows faintly while a Bluetooth client is connected.
