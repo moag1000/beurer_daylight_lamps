@@ -7,8 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.42.0] - 2027-01-02
+
+### Added
+
+- **"Keep connected" switch** (daylight lamps without alarm and radio, on by default): a TL100 glows faintly while anything is connected to it over Bluetooth, even when it is off. With the switch off, the connection to a dark lamp is released after 10 seconds and the lamp is completely dark. Commands connect on demand, which takes a few seconds, and the connection stays while the lamp is lit. While it is released, Home Assistant does not notice the lamp's own power button. Idea and first version by @mike-vention.
+
 ### Fixed
 
+- **Lamp shown as on after it was switched off with its own button**: the lamp reports the button, but the integration ignored it, and the light stayed on in Home Assistant for hours or days. On and off at the lamp now show up at once. Switching it off at the lamp also ends a running fade, sunrise, sunset or therapy session, which otherwise kept sending commands to it. Found by @mike-vention.
+- **Light turned *unknown* for a few seconds whenever the Bluetooth connection dropped**: radio links drop now and then, often without anyone noticing, and the integration reconnects by itself. The light now keeps its last state for up to a minute and only then becomes *unknown*. Automations that trigger on a state change no longer see these gaps.
+- **Reconnections were never counted**: *Reconnection count* stayed at 0 and the repair notice about a lamp that keeps losing its connection (6 times within an hour) could never appear. If it appears after this update, the problem is not new, it just was not reported.
+- **Last BLE notification** showed `0a` half of the time, the cut-off end of a longer message. It now keeps the last complete message, which also halves the entries this sensor adds to the database.
 - **Lamp freezes when packets follow each other too quickly**: at least 1 second now passes between any two packets, no matter whether they belong to one command (mode switch, color, brightness, status), to several commands or to the connection setup, and also when a lost packet is sent again. Before it was 0.1 s, so every brightness step sent three packets within half a second. A command that switches the mode now takes a few seconds to complete.
 - **Transitions send far fewer packets**: a fade makes at most one step per second, asks the lamp for its state only at the end, and follows the clock, so it ends on time.
 - **Turning off** sends the packet for the lit mode first, so the lamp goes dark at once.
@@ -20,7 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Documentation
 
 - README (English and German) checked against the code: missing entities (*Therapy user* select, *Last BLE notification*, the Therapy Hub's per-person sensors), the *Set therapy user* and *Send raw command* actions, reconfigure, the real sunrise profile values and what a simulation does when the connection drops.
-- CONTRIBUTING, PROTOCOL and the ESPHome guide: current action syntax (`action:` with a target instead of `device_id` in `data`), Python 3.14, lint and mypy, only sensors that exist, no outdated timer notes. SECURITY lists 1.41.x as supported.
+- CONTRIBUTING, PROTOCOL and the ESPHome guide: current action syntax (`action:` with a target instead of `device_id` in `data`), Python 3.14, lint and mypy, only sensors that exist, no outdated timer notes. SECURITY lists 1.42.x as supported.
 
 ## [1.41.1] - 2026-12-17
 

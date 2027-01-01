@@ -92,6 +92,7 @@ I heavily used claude as I did in other projects but focused on keeping it tight
 | **Event** | Lamp event | Timer finished/cancelled, sleep timer finished, sunrise/sunset finished, light therapy session finished |
 | **Switch** | Feedback sound | Enable/disable device beep on button press |
 | **Switch** | Fade transitions | Enable/disable the lamp's own smooth brightness transitions (not on WL75) |
+| **Switch** | Keep connected | Off: release the Bluetooth connection while the lamp is dark, so its faint glow goes out (not on WL75 / WL90) |
 | **Switch** | Adaptive Lighting | Only if [Adaptive Lighting](https://github.com/basnijholt/adaptive-lighting) is installed. Off, during a therapy session and while an effect plays, Adaptive Lighting leaves the lamp alone (`set_manual_control`); afterwards it takes over again. |
 | **Sensor** | Reconnection count | Total BLE reconnections since startup (diagnostic, disabled) |
 | **Sensor** | Command success rate | Percentage of successful BLE commands (diagnostic, disabled) |
@@ -695,7 +696,7 @@ This integration uses **Bluetooth Low Energy (BLE)** for communication:
 
 1. **Timer cancels on mode switch**: The auto-off timer works in both White and RGB mode, but is automatically cancelled when switching between modes. This is hardware behavior.
 
-2. **Bluetooth LED always on**: The small Bluetooth indicator LED on the lamp stays illuminated while connected to Home Assistant. This cannot be disabled.
+2. **Bluetooth LED always on**: The lamp glows faintly or shows its Bluetooth LED while it is connected to Home Assistant. On lamps without alarm and radio, turn the *Keep connected* switch off to release the connection while the lamp is dark; commands then take a few seconds longer.
 
 3. **Single connection**: The lamp can only maintain one BLE connection at a time. You cannot use the Beurer LightUp app while connected to Home Assistant.
 
@@ -787,7 +788,7 @@ Based on work by:
 - [Bellamonte/beurer_daylight_lamps](https://github.com/Bellamonte/beurer_daylight_lamps)
 
 Thanks to everyone who contributed fixes and features:
-- [@mike-vention](https://github.com/mike-vention): light state sync, native white handling, low brightness rounding, command serialization and BLE reconnect lifecycle fixes (v1.37.0, #6, #7, #8)
+- [@mike-vention](https://github.com/mike-vention): light state sync, native white handling, low brightness rounding, command serialization and BLE reconnect lifecycle fixes (v1.37.0, #6, #7, #8), power button and *Keep connected* (v1.42.0)
 - [@BigDi](https://github.com/BigDi): WL75 Wake-up Light support with its own BLE protocol, alarm switches and time sync (v1.37.0, #9)
 
 Thanks to everyone who reported bugs with a clear analysis:
