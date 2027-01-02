@@ -36,6 +36,8 @@ scripts/lint                                      # ruff check + ruff format --c
 mypy custom_components/beurer_daylight_lamps --config-file pyproject.toml
 ```
 
+`scripts/ci` (needs [uv](https://docs.astral.sh/uv/)) runs everything at once, including the tests against the oldest supported Home Assistant, in its own environments.
+
 CI runs all three on every pull request, plus the tests against the oldest supported Home Assistant (2026.10.0) and the HACS validation.
 
 ## Code Style

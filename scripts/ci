@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# The checks of the GitHub workflows, run locally (needs uv). Not included:
+# hassfest and HACS validation, which run on GitHub.
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+# Oldest supported HA (hacs.json), same version as in .github/workflows/tests.yml
+MIN_TEST_PACKAGE="0.13.371"
+VENVS="${CI_VENVS:-$HOME/.cache/beurer_daylight_lamps-ci}"
+
+venv() {
+  [ -x "$VENVS/$1/bin/python" ] || uv venv -q -p 3.14 "$VENVS/$1"
+  uv pip install -q --python "$VENVS/$1/bin/python" "${@:2}"
+}
+
+venv current --upgrade -r requirements_test.txt "mypy>=2.4" ruff
+BIN="$VENVS/current/bin"
+"$BIN/ruff" check .
+"$BIN/ruff" format --check .
+"$BIN/mypy" custom_components/beurer_daylight_lamps --config-file pyproject.toml
+"$BIN/python" -m pytest tests/ -q -p no:cacheprovider
+
+MIN_REQUIREMENTS="$(mktemp)"
+trap 'rm -f "$MIN_REQUIREMENTS"' EXIT
+sed "s/^pytest-homeassistant-custom-component.*/pytest-homeassistant-custom-component==$MIN_TEST_PACKAGE/" \
+  requirements_test.txt > "$MIN_REQUIREMENTS"
+venv minimum -r "$MIN_REQUIREMENTS"
+"$VENVS/minimum/bin/python" -m pytest tests/ -q -p no:cacheprovider
+
+echo "Local CI passed."
